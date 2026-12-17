@@ -1,8 +1,8 @@
 {
- "broker_down_s": 34.150612354278564,
- "edge_msgs_sent": 231,
+ "broker_down_s": 21.75135564804077,
+ "edge_msgs_sent": 758,
  "delivery_errors": 0,
- "coordinator_applied": 231,
+ "coordinator_applied": 758,
  "lost": 0,
- "ari": 0.963904569303785
+ "ari": 0.9477433226438343
 }

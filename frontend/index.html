@@ -212,9 +212,9 @@ function demo() {
 demo();
 
 /* ------------------------------------------------ line chart */
-function lineChart(svg, {series, xlog = true, ylab = '', xlab = '', yref = null, ymin = null, ymax = null, ycap = null, h = 300, events = [], fmtX = v => v, fmtY = v => v.toFixed(3), tipFn}) {
+function lineChart(svg, {series, xlog = true, ylab = '', xlab = '', yref = null, ymin = null, ymax = null, ycap = null, refLabel = true, h = 300, events = [], fmtX = v => v, fmtY = v => v.toFixed(3), tipFn}) {
   const draw = () => {
-    const W = Math.max(280, svg.clientWidth || 600), H = h, ml = 48, mr = 14, mt = 12, mb = 40;
+    const W = Math.max(280, svg.clientWidth || 600), H = h, ml = 56, mr = 14, mt = 12, mb = 40;
     const all = series.flatMap(s => s.points);
     if (!all.length) { svg.innerHTML = ''; return; }
     const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
@@ -233,10 +233,10 @@ function lineChart(svg, {series, xlog = true, ylab = '', xlab = '', yref = null,
     let g = `<g class="grid">${ticksY.map(v => `<line x1="${ml}" x2="${W - mr}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${ml - 6}" y="${Y(v) + 4}" text-anchor="end">${fmtY(v)}</text>`).join('')}</g>`;
     g += ticksX.map(v => `<text x="${X(v)}" y="${H - mb + 16}" text-anchor="middle">${fmtX(v)}</text>`).join('');
     g += `<line x1="${ml}" x2="${W - mr}" y1="${H - mb}" y2="${H - mb}" stroke="var(--axis)"/>`;
-    if (yref != null && yref >= y0 && yref <= y1) g += `<line x1="${ml}" x2="${W - mr}" y1="${Y(yref)}" y2="${Y(yref)}" stroke="var(--ink2)" stroke-dasharray="4 4"/><text x="${W - mr}" y="${Y(yref) - 5}" text-anchor="end">Centralized-Raw = 1.0</text>`;
+    if (yref != null && yref >= y0 && yref <= y1) g += `<line x1="${ml}" x2="${W - mr}" y1="${Y(yref)}" y2="${Y(yref)}" stroke="var(--ink2)" stroke-dasharray="4 4"/>${refLabel ? `<text x="${W - mr}" y="${Y(yref) - 5}" text-anchor="end">Centralized-Raw = 1.0</text>` : ''}`;
     for (const e of events) g += `<line x1="${X(e.t)}" x2="${X(e.t)}" y1="${mt}" y2="${H - mb}" stroke="var(--axis)" stroke-dasharray="2 4"/><text x="${X(e.t) + 4}" y="${mt + 12}">${esc(e.label)}</text>`;
     g += `<text x="${(ml + W - mr) / 2}" y="${H - 6}" text-anchor="middle">${esc(xlab)}</text>`;
-    g += `<text transform="translate(12 ${(mt + H - mb) / 2}) rotate(-90)" text-anchor="middle">${esc(ylab)}</text>`;
+    g += `<text transform="translate(11 ${(mt + H - mb) / 2}) rotate(-90)" text-anchor="middle">${esc(ylab)}</text>`;
     for (const s of [...series].reverse()) {
       const d = s.points.map((p, i) => `${i ? 'L' : 'M'}${X(p[0]).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join('');
       g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${s.main ? 3 : 2}" stroke-linejoin="round" stroke-linecap="round"/>`;
@@ -328,7 +328,7 @@ function render(D) {
 
   if (D.drift) {
     html.push(`<section class="band plane" id="drift"><div class="wrap">
-      <h2>When a new cluster appears, value-based sending reports it first</h2>
+      <h2>When new clusters appear, FedCAST-v4 tracks them with fewer bytes</h2>
       <p class="lead">SynDrift, 10 nodes, one budget. Clustering agreement with the true labels (ARI, higher is better) over time, mean of 5 seeds. Bytes sent: ${Object.entries(D.drift.kB).filter(([t]) => t !== 'raw').map(([t, v]) => `${L[t]} ${kB(v)}`).join(', ')}.</p>
       <div class="panel">${legend(['fedcast-v4', 'topk-q', 'pdelta-q', 'kfed-q', 'raw'])}<svg class="chart" id="driftChart" role="img" aria-label="ARI over time"></svg></div>
     </div></section>`);
@@ -358,7 +358,7 @@ function render(D) {
     <div class="cols">
       <div class="panel" style="background:var(--bg);color:var(--ink)"><h3>Latency as nodes grow</h3>${legend(['fedcast-v4', 'raw']).replace(esc(L['fedcast-v4']), 'FedCAST').replace(esc(L.raw), 'Raw streaming')}<svg class="chart" id="k4Chart" role="img" aria-label="End-to-end latency against number of nodes"></svg></div>
       <div class="panel" style="background:var(--bg);color:var(--ink)"><h3>One container per edge node</h3><p class="small muted" style="margin-top:0">10 edge containers on capped links (100 Mbit/s, 5 Mbit/s, 1 Mbit/s, 128 kbit/s), a real broker and a coordinator. Quality is relative to the simulated Centralized-Raw learner on the same stream.</p>
-        <div class="scroll"><table class="stack"><thead><tr><th>Stream</th><th>Method</th><th>Uplink</th><th>Cost ratio</th><th>Errors</th></tr></thead><tbody>${dep.map(x => `<tr><td>${esc(x.dataset === 'intel' ? 'Intel Lab' : 'SynDrift')}</td><td>${esc(x.run.includes('fedcast') ? 'FedCAST-v3' : x.run.includes('topk') ? 'Top-k' : 'Periodic-Δ')}</td><td>${kB(x.kB)}</td><td>${num(x.cost_ratio)}</td><td>${x.errors}</td></tr>`).join('')}</tbody></table></div></div>
+        <div class="scroll"><table class="stack"><thead><tr><th>Stream</th><th>Method</th><th>Uplink</th><th>Cost ratio</th><th>Errors</th></tr></thead><tbody>${[...dep].sort((a, b) => a.dataset.localeCompare(b.dataset) || a.run.localeCompare(b.run)).map(x => `<tr><td>${esc(x.dataset === 'intel' ? 'Intel Lab' : 'SynDrift')}</td><td>${esc(x.run.includes('fedcast4') ? 'FedCAST-v4' : x.run.includes('fedcast') ? 'FedCAST-v3' : x.run.includes('topk') ? 'Top-k' : 'Periodic-Δ')}</td><td>${kB(x.kB)}</td><td>${num(x.cost_ratio)}</td><td>${x.errors}</td></tr>`).join('')}</tbody></table></div></div>
     </div>
   </div></section>`);
 
@@ -386,7 +386,7 @@ function render(D) {
   const drawMain = () => {
     const s = D.settings.find(x => x.id === sel_.value); if (!s) return;
     const series = ORDER.filter(t => s.curves[t]).map(t => ({key: t, label: L[t], color: COLOR[t], main: t === 'fedcast-v4', points: s.curves[t].map(p => [p[0], p[1], p[2], p[3], p[4]])}));
-    lineChart($('#mainChart'), {series, ylab: 'cost ratio (lower is better)', xlab: 'uplink, all nodes (log scale)', yref: 1, ycap: 1.6, fmtX: kB, tipFn: costTip, h: 340});
+    lineChart($('#mainChart'), {series, ylab: 'cost ratio (lower is better)', xlab: 'uplink, all nodes (log scale)', yref: 1, ycap: 1.6, fmtX: kB, fmtY: v => v.toFixed(2), tipFn: costTip, h: 340});
     $('#capNote').hidden = !series.some(x => x.points.some(p => p[1] > 1.6));
     $('#mainTable').innerHTML = `<table class="stack"><thead><tr><th>Method</th><th>Budget</th><th>Uplink</th><th>Cost ratio (mean ± sd)</th></tr></thead><tbody>${series.flatMap(x => x.points.map(p => `<tr><td>${esc(x.label)}</td><td>${esc(p[4])}</td><td>${kB(p[0])}</td><td>${num(p[1])} ± ${num(p[2])}</td></tr>`)).join('')}</tbody></table>`;
   };
@@ -406,7 +406,7 @@ function render(D) {
     const x = S[svg.dataset.suite].settings[+svg.dataset.i], f1 = svg.dataset.m === 'f1';
     const series = ORDER.filter(t => x.curves[t] && x.curves[t].length).map(t => ({key: t, label: L[t], color: COLOR[t], main: t === 'fedcast-v4',
       points: x.curves[t].filter(p => !f1 || p[2] != null).map(p => [p[0], f1 ? p[2] : p[1], null, null, p[3]])}));
-    lineChart(svg, {series, ylab: f1 ? 'F1' : 'cost ratio', xlab: 'uplink (log)', yref: f1 ? null : 1, fmtX: kB, h: 220,
+    lineChart(svg, {series, ylab: f1 ? 'F1' : 'cost ratio', xlab: 'uplink (log)', yref: f1 ? null : 1, refLabel: false, fmtX: kB, fmtY: v => v.toFixed(2), h: 220,
       ycap: f1 ? null : 1.6, tipFn: f1 ? (s, p) => `<b>${esc(s.label)}</b><br>${kB(p[0])}<br>F1 ${num(p[1])}` : costTip});
   });
   const fk = k4s.filter(x => x.method === 'fedcast'), rk = k4s.filter(x => x.method === 'raw');

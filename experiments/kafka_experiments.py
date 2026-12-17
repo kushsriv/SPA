@@ -5,7 +5,10 @@
   K3  broker restart in the middle of a run (no summary may be lost)
   K4  scalability: 5..50 nodes, latency / throughput / memory
 
-Requires a running broker (scripts/kafka_native.sh start). Results: results/kafka_*.json
+Requires a running broker: scripts/kafka_native.sh start, or Docker with
+KAFKA_CONTAINER=spa-kafka (docker compose -f docker/docker-compose.yml up -d); K3 then
+stops and starts that container. FedCAST runs use FedCAST-v4 (rank v4, 8-bit, overflow).
+Results: results/kafka_*.json
 """
 from __future__ import annotations
 
@@ -24,6 +27,21 @@ from fedcast.data import load  # noqa: E402
 from fedcast.sim import SimConfig  # noqa: E402
 
 B = "localhost:9092"
+V4 = {"rank": "v4", "quant": True, "overflow": True}
+CONTAINER = os.environ.get("KAFKA_CONTAINER", "")
+
+
+def broker(action: str) -> None:
+    if CONTAINER:
+        subprocess.run(["docker", action, CONTAINER], capture_output=True)
+        if action == "start":   # wait until the broker answers again
+            for _ in range(60):
+                if subprocess.run(["docker", "exec", CONTAINER, "/opt/kafka/bin/kafka-broker-api-versions.sh",
+                                   "--bootstrap-server", "localhost:9092"], capture_output=True).returncode == 0:
+                    break
+                time.sleep(1)
+    else:
+        subprocess.run([str(ROOT / "scripts/kafka_native.sh"), action], capture_output=True)
 OUT = ROOT / "results"
 PY = sys.executable
 
@@ -31,11 +49,17 @@ PY = sys.executable
 def coord_proc(group: str, out: str, dataset="syndrift", raw=False, idle=6.0):
     cmd = [PY, "-m", "fedcast.cli", "coordinator", "--dataset", dataset, "--group", group,
            "--idle-exit", str(idle), "--out", out] + (["--raw"] if raw else [])
-    return subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    # log to a file, never to an unread pipe: client reconnect warnings during a broker restart
+    # would fill the pipe buffer and block the coordinator
+    log = open(Path(out).with_suffix(".log"), "w")
+    p = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, text=True)
+    p.logfile = Path(out).with_suffix(".log")
+    return p
 
 
 def edges(method, param, nodes=10, duration=300.0, speed=10.0, dataset="syndrift", out="results/k_edges.json"):
-    cfg = SimConfig(method=method, param=param, nodes=nodes, duration=duration, partition="dirichlet:0.3")
+    cfg = SimConfig(method=method, param=param, nodes=nodes, duration=duration, partition="dirichlet:0.3",
+                    **(V4 if method == "fedcast" else {"quant": method != "raw"}))
     return kr.run_edges(kr.EdgeRunConfig(bootstrap=B, dataset=dataset, speed=speed, out=out, sim=cfg))
 
 
@@ -84,7 +108,7 @@ def k2():
     th.join()
     victim2.wait(120)
     shadow.wait(120)
-    log2 = victim2.stdout.read()
+    log2 = victim2.logfile.read_text()
     a = json.load(open(OUT / "k2_victim_run2.json"))
     s = json.load(open(OUT / "k2_shadow.json"))
     same_ids = a["state"] == s["state"]
@@ -108,10 +132,10 @@ def k3():
                                                           out=str(OUT / "k3_edges.json"))))
     th.start()
     time.sleep(12)
-    subprocess.run([str(ROOT / "scripts/kafka_native.sh"), "stop"], capture_output=True)
+    broker("stop")
     t_stop = time.time()
     time.sleep(6)
-    subprocess.run([str(ROOT / "scripts/kafka_native.sh"), "start"], capture_output=True)
+    broker("start")
     t_up = time.time()
     th.join()
     c.wait(180)
@@ -131,7 +155,7 @@ def k4():
             c = coord_proc("k4", str(OUT / "k4_coord.json"), raw=method == "raw")
             time.sleep(3)
             e = edges(method, param, nodes=nodes, duration=200, speed=10, out=str(OUT / "k4_edges.json"))
-            broker = kafka_rss_mb()
+            broker_mb = kafka_rss_mb()
             c.wait(120)
             co = json.load(open(OUT / "k4_coord.json"))
             pts = 60000 * 200 / 300
@@ -140,7 +164,7 @@ def k4():
                          "produce_p50_ms": e["produce_latency_ms_p50"], "produce_p95_ms": e["produce_latency_ms_p95"],
                          "e2e_p50_ms": co["e2e_ms_p50"], "e2e_p95_ms": co["e2e_ms_p95"],
                          "edge_rss_mb": e["edge_rss_mb"], "coord_rss_mb": co["coord_rss_mb"],
-                         "broker_rss_mb": broker, "ari": e["ari"]})
+                         "broker_rss_mb": broker_mb, "ari": e["ari"]})
             print(rows[-1], flush=True)
     json.dump(rows, open(OUT / "kafka_K4_scale.json", "w"), indent=1)
 

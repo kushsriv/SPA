@@ -179,3 +179,78 @@ All summaries were applied, with 0 delivery errors, a median end-to-end latency 
 **The claim a paper can now defend:** *For federated clustering of **evolving** streams under a byte budget, the value of an update is its exact reduction of the server's Lloyd excess cost. Communicating by value, rather than by change magnitude (the federated-learning standard) or by schedule (periodic, k-FED), significantly improves quality per byte on synthetic, evolving and naturally drifting real streams, and is on par on static ones.*
 
 **What would still raise it:** the unknown-k aggregator, a physical multi-device run with real wireless delay and loss, differential privacy on the quantised deltas, and a regret-style analysis of the value-greedy send policy.
+
+---
+
+# Round 3: closing the gaps (E15–E20, FedCAST-v4)
+
+The round-2 review named four fixes: narrow the claim, make the theory say *optimal*, harder experiments, stronger evidence. This round did all four, and the theory work found and fixed a real flaw.
+
+## R3.1 From "a formula" to a selection theory
+
+A send carries several records, and records interact. The exact value of a *set* of records is
+
+    V(S) = Σ_j (‖r_j‖² − ‖r_j − U_S,j‖²)/N_j = Σ_{a∈S} v_a + I(S)
+
+that is, marginal values plus a pairwise interaction term (`src/fedcast/selection.py`).
+
+Every 8-bit record has the same size, so a byte budget is a cardinality budget K. This gives three results:
+- **Proposition 3 (selection).** Top-K by marginal value maximises the separable part exactly, and is optimal when records do not interact. In general, V(G) ≥ OPT − (I(S*) − I(G)).
+- **Proposition 4 (magnitude can be arbitrarily worse).** There are instances where top-k magnitude removes no error while value selection removes an unbounded amount.
+- Both propositions are checked numerically in `tests/test_selection.py`.
+
+## R3.2 The optimality check exposed a flaw in v3 → FedCAST-v4 (E15)
+
+On 10,311 real node states, each selection problem was solved exactly by brute force.
+
+| Rule | K=1 | K=2 | K=4 | harmful choices |
+|---|---|---|---|---|
+| **FedCAST-v4** (sequential exact value, never harmful) | 1.000 / 100 % opt | 0.995 / 99 % | 0.990 / 96 % | **0.0 %** |
+| FedCAST-v3 (stand-alone value + tie-break) | 0.999 / 98 % | 0.941 / 82 % | 0.015 / 53 % | 0.7 % |
+| top-k magnitude | −1.35 / 38 % | −0.89 / 19 % | −0.69 / 7 % | **19.1 %** |
+
+What went wrong with v3:
+- It ranked records by stand-alone values, which ignores interactions.
+- Its magnitude tie-break could promote a record whose value was clamped to zero but was actually negative.
+- It scored records against the residual *before* the always-sent deletions were removed.
+
+v4 fixes all three: it uses sequential greedy in pick order and never applies the tie-break to a harmful record.
+
+## R3.3 End to end (E19, 12 settings × 5 budgets × 5 seeds, all methods 8-bit)
+
+| | vs top-k | vs v3 |
+|---|---|---|
+| static | 40 % (p = 0.65, tie) | 62 % (p = 0.006) |
+| drifting (SynDrift) | **96 %** (p = 4×10⁻⁷) | 80 % |
+| evolving | **76 %** (p = 2×10⁻⁶) | 67 % |
+| naturally drifting real | **87 %** (p = 2×10⁻¹¹), gain +0.120 | 72 % |
+| **all non-stationary** | **82.5 %** (p = 1.2×10⁻¹⁸), gain +0.069 | 70.5 % (p = 4×10⁻¹⁰) |
+
+Friedman over 31 budget-matched blocks (five methods):
+- Mean ranks: v4 **1.77**, top-k 2.16, v3 2.35, Periodic-Δ 4.23, k-FED 4.48.
+- Nemenyi critical difference: 1.10.
+- **v4, top-k and v3 are not separated by the rank test.** The significant results come from the paired tests. The paper states this explicitly.
+
+## R3.4 Stress tests
+
+- **High dimension (E16, d = 64 / 256).** v4 beats top-k in 88 % of pairs (p = 5×10⁻¹¹), with a mean gain of 0.131, twice the low-dimensional gain. At d = 256 on the tightest budget, v4 reaches 1.002 and top-k 1.727 with the same bytes.
+- **100 nodes (E17).** v4 beats top-k in 100 % of 40 pairs (p = 9×10⁻¹³).
+- **Task metric (E18).** NSL-KDD attack-detection F1. See the paper, §VII, and `results/tables/E18.md`.
+
+## R3.5 Systems, re-verified with v4 on a real broker
+
+- **K2 coordinator crash (SIGKILL).** Restored in 1.11 s; the state was identical to a never-failed shadow coordinator; 656 of 656 updates applied exactly once.
+- **K3 broker outage.** Broker down for 22 s; 758 of 758 updates delivered and applied, with no loss.
+- **K1 byte accounting.** With small 8-bit messages, our estimate is **1.5–7 % above** Kafka's own counters, previously 0.7–3 %. It is conservative, so budgets are never understated.
+- **Two real bugs found and fixed:**
+  - The coordinator crashed on a freshly created topic set, before partition leaders were elected. It now waits for leaders and retries.
+  - The experiment harness piped the coordinator's output without reading it, so a broker restart's reconnect warnings blocked the coordinator.
+
+## R3.6 Updated rating
+
+| Dimension | Round 2 | Round 3 |
+|---|---|---|
+| Research novelty | 7/10 | **7.5/10**: an exact set-value decomposition, a selection guarantee, an unbounded-gap result for magnitude, and a brute-force optimality check on real states |
+| Strength of results | 6/10 | **7.5/10**: 82.5 % / 87 % / 88 % / 100 % paired wins with p ≤ 10⁻¹⁰ on non-stationary, natural, high-dimensional and large-scale streams; v4 ranks first in the 5-method Friedman test |
+| Remaining weaknesses | | ties top-k on static streams; rank test does not separate v4 from top-k; k known; no physical multi-device run with real wireless delay and loss; no differential privacy |
+| Publication outlook | mid-Q1 after a major revision | **good Q1 journals (FGCS, IEEE IoT Journal, Information Sciences): realistic; DEBS: strong fit; top tier (TKDE): possible but still a stretch** |

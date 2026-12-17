@@ -165,6 +165,8 @@ def offline_quality(history: Path, dataset: str, spec: str, nodes: int, duration
 
 
 SUITE = [
+    ("syndrift_fedcast4", "syndrift", "dirichlet:0.3", "fedcast", 10, ["--rank", "v4", "--quant", "--overflow"]),
+    ("intel_fedcast4", "intel", "natural", "fedcast", 10, ["--rank", "v4", "--quant", "--overflow"]),
     ("syndrift_fedcast3", "syndrift", "dirichlet:0.3", "fedcast", 10, ["--rank", "lloyd+", "--quant", "--overflow"]),
     ("syndrift_topkq", "syndrift", "dirichlet:0.3", "fedcast", 10, ["--rank", "norm", "--quant"]),
     ("syndrift_pdeltaq", "syndrift", "dirichlet:0.3", "pdelta", 120, ["--quant"]),
