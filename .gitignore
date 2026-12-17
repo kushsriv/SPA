@@ -6,7 +6,7 @@
 .kafka/
 .venv/
 __pycache__/
-data/
+/data/
 paper/*.aux
 paper/*.log
 paper/*.out
