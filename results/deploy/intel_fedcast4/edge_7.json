@@ -1,0 +1,22 @@
+{
+ "method": "fedcast",
+ "param": 10.0,
+ "dataset": "intel",
+ "nodes": 10,
+ "speed": 5.0,
+ "wall_seconds": 61.20511174201965,
+ "node_ids": [
+  7
+ ],
+ "bytes_up_estimate": 3666.0,
+ "kafka_txmsg_bytes": 3342.0,
+ "kafka_tx_bytes": 5763.0,
+ "msgs_up": 18,
+ "delivery_errors": 0,
+ "produce_latency_ms_p50": 197.01576232910156,
+ "produce_latency_ms_p95": 206.39488697052002,
+ "global_model_latency_ms_p50": 111.05847358703613,
+ "ari": null,
+ "edge_rss_mb": 160.9609375,
+ "series": []
+}

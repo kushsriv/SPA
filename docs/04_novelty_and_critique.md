@@ -235,13 +235,18 @@ Friedman over 31 budget-matched blocks (five methods):
 
 - **High dimension (E16, d = 64 / 256).** v4 beats top-k in 88 % of pairs (p = 5×10⁻¹¹), with a mean gain of 0.131, twice the low-dimensional gain. At d = 256 on the tightest budget, v4 reaches 1.002 and top-k 1.727 with the same bytes.
 - **100 nodes (E17).** v4 beats top-k in 100 % of 40 pairs (p = 9×10⁻¹³).
-- **Task metric (E18).** NSL-KDD attack-detection F1. See the paper, §VII, and `results/tables/E18.md`.
+- **Task metric (E18).** NSL-KDD attack-detection F1 at the tightest budget: v4 **0.90** vs top-k 0.79 (static and evolving); all methods converge to 0.89–0.92 with more bytes; k-FED reaches similar F1 with far fewer bytes. Cost ratio: v4 beats top-k in 66 % of 50 pairs (p = 0.004).
 
 ## R3.5 Systems, re-verified with v4 on a real broker
 
 - **K2 coordinator crash (SIGKILL).** Restored in 1.11 s; the state was identical to a never-failed shadow coordinator; 656 of 656 updates applied exactly once.
 - **K3 broker outage.** Broker down for 22 s; 758 of 758 updates delivered and applied, with no loss.
 - **K1 byte accounting.** With small 8-bit messages, our estimate is **1.5–7 % above** Kafka's own counters, previously 0.7–3 %. It is conservative, so budgets are never understated.
+- **K4 scaling, 5 → 50 nodes.** Median end-to-end latency 30–38 ms (raw streaming: 112–140 ms); 765 MB of RAM for the whole system.
+- **D1 multi-container deployment, v4.**
+  - Intel Lab: 1.075 with 34 kB (v3 1.091, top-k 1.188, Periodic-Δ 2.547).
+  - SynDrift: 1.005 with 33 kB (top-k 1.019).
+  - 0 delivery errors.
 - **Two real bugs found and fixed:**
   - The coordinator crashed on a freshly created topic set, before partition leaders were elected. It now waits for leaders and retries.
   - The experiment harness piped the coordinator's output without reading it, so a broker restart's reconnect warnings blocked the coordinator.

@@ -1,0 +1,50 @@
+{
+ "run_id": "syndrift_fedcast4",
+ "dataset": "syndrift",
+ "partition": "dirichlet:0.3",
+ "method": "fedcast",
+ "param": 10,
+ "extra": [
+  "--rank",
+  "v4",
+  "--quant",
+  "--overflow"
+ ],
+ "nodes": 10,
+ "speed": 5.0,
+ "bytes_up_estimate": 32876.0,
+ "kafka_txmsg_bytes": 30536.0,
+ "kafka_tx_bytes": 48546.0,
+ "msgs_up": 130,
+ "delivery_errors": 0,
+ "bytes_by_link": {
+  "lan": 9976.0,
+  "wan": 9608.0,
+  "cellular": 6784.0,
+  "poor": 6508.0
+ },
+ "coordinator": {
+  "applied": 130,
+  "e2e_ms_p50": 30.92789649963379,
+  "e2e_ms_p95": 61.980926990509026,
+  "model_version": 146
+ },
+ "memory_mb": {
+  "kafka": 332.8,
+  "coord": 106.2,
+  "edge0": 116.2,
+  "edge1": 114.8,
+  "edge2": 115.0,
+  "edge3": 114.2,
+  "edge4": 114.2,
+  "edge5": 114.5,
+  "edge6": 114.9,
+  "edge7": 116.4,
+  "edge8": 114.4,
+  "edge9": 116.3
+ },
+ "quality": {
+  "cost_ratio": 1.0046279576128705,
+  "n_evals": 28
+ }
+}

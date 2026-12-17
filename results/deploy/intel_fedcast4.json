@@ -1,0 +1,50 @@
+{
+ "run_id": "intel_fedcast4",
+ "dataset": "intel",
+ "partition": "natural",
+ "method": "fedcast",
+ "param": 10,
+ "extra": [
+  "--rank",
+  "v4",
+  "--quant",
+  "--overflow"
+ ],
+ "nodes": 10,
+ "speed": 5.0,
+ "bytes_up_estimate": 33586.0,
+ "kafka_txmsg_bytes": 30634.0,
+ "kafka_tx_bytes": 52898.0,
+ "msgs_up": 164,
+ "delivery_errors": 0,
+ "bytes_by_link": {
+  "lan": 10322.0,
+  "wan": 9670.0,
+  "cellular": 6848.0,
+  "poor": 6746.0
+ },
+ "coordinator": {
+  "applied": 164,
+  "e2e_ms_p50": 32.77933597564697,
+  "e2e_ms_p95": 56.80605173110961,
+  "model_version": 146
+ },
+ "memory_mb": {
+  "kafka": 334.5,
+  "coord": 143.9,
+  "edge0": 110.5,
+  "edge1": 110.8,
+  "edge2": 110.5,
+  "edge3": 110.5,
+  "edge4": 111.0,
+  "edge5": 110.5,
+  "edge6": 110.5,
+  "edge7": 110.5,
+  "edge8": 110.5,
+  "edge9": 110.5
+ },
+ "quality": {
+  "cost_ratio": 1.075446122436309,
+  "n_evals": 28
+ }
+}

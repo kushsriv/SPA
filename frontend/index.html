@@ -353,7 +353,7 @@ function render(D) {
       <div><b>${k2.restore_ms ? (k2.restore_ms / 1000).toFixed(2) + ' s' : '—'}</b><span>to restore the coordinator after SIGKILL; state identical to a coordinator that never failed: ${k2.state_identical_to_shadow ? 'yes' : '—'}</span></div>
       <div><b>${k3.lost ?? '—'} / ${k3.edge_msgs_sent ?? '—'}</b><span>updates lost while the broker was down for ${k3.broker_down_s ? k3.broker_down_s.toFixed(0) : '—'} s</span></div>
       <div><b>${errs.length ? (100 * Math.min(...errs)).toFixed(1) + '–' + (100 * Math.max(...errs)).toFixed(1) + '%' : '—'}</b><span>gap between our byte estimate and Kafka's own counters</span></div>
-      <div><b>${k4s.length ? Math.floor(Math.max(...k4s.filter(x => x.method === 'fedcast').map(x => (x.edge_rss_mb || 0) + (x.coord_rss_mb || 0) + (x.broker_rss_mb || 0)))) + ' MB' : '—'}</b><span>RAM for broker, coordinator and edge process at the largest scale tested</span></div>
+      <div><b>${k4s.length ? Math.round(Math.max(...k4s.filter(x => x.method === 'fedcast').map(x => (x.edge_rss_mb || 0) + (x.coord_rss_mb || 0) + (x.broker_rss_mb || 0)))) + ' MB' : '—'}</b><span>RAM for broker, coordinator and edge process at the largest scale tested</span></div>
     </div>
     <div class="cols">
       <div class="panel" style="background:var(--bg);color:var(--ink)"><h3>Latency as nodes grow</h3>${legend(['fedcast-v4', 'raw']).replace(esc(L['fedcast-v4']), 'FedCAST').replace(esc(L.raw), 'Raw streaming')}<svg class="chart" id="k4Chart" role="img" aria-label="End-to-end latency against number of nodes"></svg></div>

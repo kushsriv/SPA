@@ -32,7 +32,7 @@
 \maketitle
 
 \begin{abstract}
-Edge devices produce unlabeled, non-IID data streams over constrained links, and operators need a continuously updated global clustering without collecting raw data. Every device must repeatedly decide whether an update is worth its network cost and which part of its local model to send. Existing systems answer with a schedule (periodic or one-shot federated clustering) or, as in communication-efficient federated learning, by the magnitude of the change. We show that the right quantity is the \emph{value} of an update. When a coordinator computes a cluster centre from stale summaries, its k-means cost exceeds the optimum by exactly $\|\Delta L_j-\Delta N_j\hat c_j\|^2/N_j$, a closed form that every device can evaluate for its own micro-clusters from the broadcast model. Growth of a cluster in place is worth nothing, whereas the first points of an emerging cluster are worth a lot. We build FedCAST on this criterion: value-greedy selection of cluster-feature deltas, a scale-free dual-ascent threshold with a hard token-bucket budget and use-it-or-lose-it sends, 8-bit deltas with error feedback, and a staleness-robust approximation guarantee $J\le\gamma\,\mathrm{OPT}+(1+\gamma)U$. FedCAST runs on Apache Kafka, whose per-key ordering, idempotent producers and log-compacted changelog provide exactly-once state and crash recovery, in under 1\,GB of RAM. Over 3{,}800 seeded runs on eight datasets, including three naturally drifting real streams, value-based communication beats the strongest federated-learning compressor (top-$k$ magnitude with error feedback, equally quantized) in 72\,\% of 200 paired non-stationary comparisons ($p=4\times10^{-11}$) and in 75\,\% on naturally drifting real data ($p=2\times10^{-6}$), while tying on static streams. Both far outperform periodic synchronization and k-FED. A multi-container deployment with kernel-enforced bandwidth caps confirms the gains end to end.
+Edge devices produce unlabeled, non-IID data streams over constrained links, and operators need a continuously updated global clustering without collecting raw data. Every device must repeatedly decide whether an update is worth its network cost and which part of its local model to send. Existing systems answer with a schedule (periodic or one-shot federated clustering) or, as in communication-efficient federated learning, by the magnitude of the change. We show that the right quantity is the \emph{value} of an update, and that it is computable exactly. When a coordinator computes a cluster centre from stale summaries, its k-means cost exceeds the optimum by $\|\Delta L_j-\Delta N_j\hat c_j\|^2/N_j$; the value of a \emph{set} of records decomposes into marginal values plus a pairwise interaction. Greedy selection is optimal without interaction and within the interaction gap otherwise, whereas magnitude-based selection can be arbitrarily worse. FedCAST builds on this: sequential exact-value selection of cluster-feature deltas that never sends a harmful record, a scale-free dual-ascent threshold with a hard token-bucket budget, 8-bit deltas with error feedback, and a staleness-robust approximation guarantee. It runs on Apache Kafka, whose ordering, idempotence and log compaction give exactly-once state and crash recovery in under 1\,GB of RAM. On 10{,}311 real selection problems, FedCAST is optimal in 96--100\,\% of cases, while top-$k$ magnitude selection makes the model \emph{worse} in 19\,\%. Over 6{,}000 seeded runs, on evolving streams, it beats top-$k$ with error feedback, equally quantized, in 82.5\,\% of 200 paired comparisons ($p=10^{-18}$), 87\,\% on naturally drifting real data, 88\,\% on 256-dimensional streams and all 40 comparisons with 100 nodes; it ties on static streams. A multi-container deployment with kernel-enforced bandwidth caps confirms the gains end to end.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -54,7 +54,7 @@ Stream clustering handles the first constraint with compact, additive micro-clus
 \item \emph{FedCAST}, a budget-aware federated stream clustering system built on this value: sequential exact-value selection of cluster-feature (CF) deltas that never sends a harmful record, a scale-free exponentiated dual-ascent threshold, a hard token-bucket budget with use-it-or-lose-it sends, and 8-bit deltas with error feedback.
 \item \emph{Guarantees}: a staleness-robust approximation bound $J(S;\hat C)\le\gamma\,\mathrm{OPT}(S)+(1+\gamma)U$ with a model-free, locally computable staleness $U$ (Theorem~\ref{thm:robust}), and a hard and long-run budget guarantee (Proposition~\ref{prop:budget}).
 \item \emph{A Kafka-native system}: per-key ordering, idempotent producers with sequence numbers, and a log-compacted changelog give exactly-once state and crash recovery without resends, in under 1\,GB of RAM.
-\item \emph{A rigorous evaluation}: a brute-force optimality check on 10{,}311 real selection problems; 4{,}800+ seeded runs on eight datasets (static, drifting, evolving, and three \emph{naturally} drifting real streams, one of them naturally partitioned by device), plus 256-dimensional streams, 100-node federations and an attack-detection task; paired statistical tests against an equally quantized top-$k$ compressor; real-broker fault injection; and a multi-container deployment with kernel bandwidth caps. We also report the ideas that did \emph{not} work.
+\item \emph{A rigorous evaluation}: a brute-force optimality check on 10{,}311 real selection problems; over 6{,}000 seeded runs on eight datasets (static, drifting, evolving, and three \emph{naturally} drifting real streams, one of them naturally partitioned by device), plus 256-dimensional streams, 100-node federations and an attack-detection task; paired statistical tests against an equally quantized top-$k$ compressor; real-broker fault injection; and a multi-container deployment with kernel bandwidth caps. We also report the ideas that did \emph{not} work.
 \end{enumerate}
 
 \section{Related Work}\label{sec:related}
@@ -223,6 +223,7 @@ We first test Section~\ref{sec:select} directly. During FedCAST runs on six non-
 \centering
 \caption{Selection quality on 10{,}311 real node states: mean share of the optimal excess reduction, share of optimal choices, and share of choices that make the coordinator's model worse.}\label{tab:optimal}
 \setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lccc@{}}
 \toprule
 Rule & $K=1$ & $K=2$ & $K=4$\\
@@ -233,7 +234,7 @@ Top-$k$ magnitude & $-1.35$ / 38\,\% & $-0.89$ / 19\,\% & $-0.69$ / 7\,\%\\
 \midrule
 Harmful choices & \multicolumn{3}{c}{v4 0.0\,\%, v3 0.7\,\%, top-$k$ 19.1\,\%}\\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 \subsection{Is Value Better Than Magnitude?}\label{sec:value}
@@ -243,6 +244,7 @@ Table~\ref{tab:paired} is the central end-to-end result. Against the strongest f
 \centering
 \caption{FedCAST-v4 vs.\ top-$k$ magnitude and vs.\ FedCAST-v3 (all 8-bit, same budget controller), paired by dataset, setting, budget and seed. Gain: mean cost-ratio reduction.}\label{tab:paired}
 \setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lrrrrr@{}}
 \toprule
  & & \multicolumn{2}{c}{vs.\ top-$k$} & \multicolumn{2}{c}{vs.\ v3}\\
@@ -257,7 +259,7 @@ Naturally drifting & 75 & \textbf{87\,\%} ($+0.120$) & $2\times10^{-11}$ & 72\,\
 Non-stationary & 200 & \textbf{82.5\,\%} ($+0.069$) & $1\times10^{-18}$ & 70.5\,\% & $4\times10^{-10}$\\
 All & 300 & 68\,\% ($+0.047$) & $1\times10^{-16}$ & 68\,\% & $2\times10^{-11}$\\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 The effect also appears without quantization. In float32 on the same seeds (250 pairs), the exact value beats magnitude in 75\,\% of non-stationary pairs ($p=7.4\times10^{-9}$). It reduces the excess cost over the centralized learner by 86\,\% on SynDrift and 71\,\% on evolving Pen-Digits, and ties on static streams.
@@ -302,7 +304,7 @@ v4: sequential set value, no harmful records & 200 & \textbf{82.5\,\%} & $\mathb
 
 \textit{Scale (E17).} With 100 edge nodes on SynDrift and on evolving Pen-Digits, FedCAST-v4 beats top-$k$ in all 40 paired runs ($p=9.1\times10^{-13}$; e.g.\ 1.037 against 1.073 with about 170\,kB on SynDrift) and v3 in 72\,\% ($p=3.4\times10^{-4}$). Schedules degrade further at this scale (Periodic-$\Delta$ 1.12--2.94).
 
-E18_PLACEHOLDER
+\textit{A task metric (E18).} On NSL-KDD we flag a point as an attack when its cluster's majority label is not \emph{normal} and report the F1 of the attack class. At the tightest budget, FedCAST-v4 reaches an F1 of 0.902 on the static stream and 0.893 on the evolving one, against 0.785 and 0.783 for top-$k$ with the same bytes; with more bytes all methods converge to 0.89--0.92. In cost ratio, v4 beats top-$k$ in 66\,\% of 50 pairs ($p=0.004$). k-FED reaches a similar F1 with far fewer bytes (0.88--0.90 with 10--26\,kB) at a higher k-means cost, again showing that one-shot local clustering suits well-separated classes.
 
 \subsection{Heterogeneity and Drift}
 With the objective-linked policy and the same aggregator, cost ratios stayed at 1.008--1.065 from IID to one-class-per-node partitions on SynDrift, Pen-Digits and Letter, against 1.047--1.126 for periodic sending and 1.067--1.281 for k-FED. Node balancing ($N_i^{0.5}$) helped in the cluster-exclusive regime (Pen-Digits: 1.011 against 1.029). In that regime k-FED with the oracle $k'$ reached higher label agreement (ARI 0.66) at a much higher k-means cost (1.22). On SynDrift, the value-driven trigger reported emerging clusters in 9--11\,s, against 27\,s for periodic updates and k-FED, while sending less (59--87\,kB against 127\,kB). Fig.~\ref{fig:drift} shows the time course, and Fig.~\ref{fig:budget} shows that every node stays within the hard budget envelope.
@@ -322,7 +324,7 @@ With the objective-linked policy and the same aggregator, cost ratios stayed at 
 \subsection{Systems Evaluation}\label{sec:systems}
 \textit{Fault tolerance (real broker, FedCAST-v4).} We killed the coordinator with SIGKILL after 15\,s and restarted it 8\,s later. It restored all node states from the compacted changelog in 1.11\,s, caught up within 0.6\,s, and ended in a state \emph{identical} to that of a shadow coordinator that never failed: the same micro-cluster identifiers and a mass difference of 0.0. All 656 summaries were applied exactly once. When we stopped the broker for 22\,s in the middle of a run, all 758 summaries were delivered and applied, with no loss, no duplicates and no delivery errors. Building these tests also exposed two operational pitfalls that we fixed: a coordinator started right after topic creation must wait for partition leaders, and a process whose log output is piped but never read blocks once the client's reconnect warnings fill the pipe.
 
-\textit{Scalability.} From 5 to 50 nodes on one 4-core machine (Fig.~\ref{fig:kscale}), end-to-end latency stayed at 33--35\,ms (p50) and 57\,ms (p95), against 156--179\,ms (p50) for streaming raw data, which shipped 2.5--2.8\,MB against FedCAST's 32--325\,kB. The complete system at 50 nodes used 788\,MB of RAM.
+\textit{Scalability.} From 5 to 50 nodes on one 4-core machine with FedCAST-v4 (Fig.~\ref{fig:kscale}), end-to-end latency stayed at 30--38\,ms (p50) and 57--59\,ms (p95), against 112--140\,ms (p50) for streaming raw data, which shipped 2.5--2.8\,MB against FedCAST's 21--212\,kB. The complete system at 50 nodes used 765\,MB of RAM.
 
 \begin{figure}[t]
 \centering
@@ -330,18 +332,19 @@ With the objective-linked policy and the same aggregator, cost ratios stayed at 
 \caption{Real Kafka, 5--50 nodes: end-to-end latency (left) and uplink bytes (right, log scale).}\label{fig:kscale}
 \end{figure}
 
-\textit{Multi-container deployment.} Each of 10 edge nodes ran in its own container, with its own network stack and real TCP, against a real broker. Kernel-enforced bandwidth caps (\texttt{tc tbf}: 100\,Mbit, 5\,Mbit, 1\,Mbit and 128\,kbit, round-robin) were applied per node. Quality was evaluated offline from the coordinator's logged models against the simulated centralized learner. Table~\ref{tab:deploy} confirms the simulation results end to end. On the naturally partitioned Intel Lab stream, FedCAST-v3 reached 1.091 with 35\,kB, against 1.188 with 38\,kB for top-$k$ and 2.547 for Periodic-$\Delta$. Every summary was applied, median latency was 31--39\,ms, and each edge container used about 110\,MB.
+\textit{Multi-container deployment.} Each of 10 edge nodes ran in its own container, with its own network stack and real TCP, against a real broker. Kernel-enforced bandwidth caps (\texttt{tc tbf}: 100\,Mbit, 5\,Mbit, 1\,Mbit and 128\,kbit, round-robin) were applied per node. Quality was evaluated offline from the coordinator's logged models against the simulated centralized learner. Table~\ref{tab:deploy} confirms the simulation results end to end. On the naturally partitioned Intel Lab stream, FedCAST-v4 reached 1.075 with 34\,kB, against 1.091 for v3, 1.188 with 38\,kB for top-$k$ and 2.547 for Periodic-$\Delta$. Every summary was applied with no delivery errors, median latency was 31--39\,ms, and each edge container used about 110\,MB.
 
 \begin{table}[t]
 \centering
 \caption{Multi-container deployment (single runs; 10 edge containers with kernel bandwidth caps; real broker; all methods 8-bit). Uplink kB and cost ratio.}\label{tab:deploy}
 \setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lccc@{}}
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{@{}lcccc@{}}
 \toprule
-Stream & FedCAST-v3 & Top-$k$ & Periodic-$\Delta$\\
+Stream & FedCAST-v4 & FedCAST-v3 & Top-$k$ & Periodic-$\Delta$\\
 \midrule
-SynDrift & \textbf{35.9 / 1.006} & 40.5 / 1.019 & 30.1 / 1.154\\
-Intel Lab (natural) & \textbf{35.4 / 1.091} & 37.9 / 1.188 & 19.6 / 2.547\\
+SynDrift & \textbf{32.9 / 1.005} & 35.9 / 1.006 & 40.5 / 1.019 & 30.1 / 1.154\\
+Intel Lab & \textbf{33.6 / 1.075} & 35.4 / 1.091 & 37.9 / 1.188 & 19.6 / 2.547\\
 \bottomrule
 \end{tabular}
 \end{table}

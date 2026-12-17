@@ -16,7 +16,9 @@ The main finding: **the value of an update has an exact closed form.** For a ser
 | vs FedCAST-v3 (non-stationary) | better in 70.5 %, p = 4×10⁻¹⁰ |
 | High-dimensional streams, d = 64 / 256 (E16) | better than top-k in 88 % of pairs, p = 5×10⁻¹¹; at d = 256: 1.002 vs 1.727 at the same bytes |
 | 100 edge nodes (E17) | better than top-k in 100 % of 40 pairs, p = 9×10⁻¹³ |
-| Kafka (K1–K3, v4) | coordinator SIGKILL → restored in 1.11 s, state identical to a never-failed shadow; broker down 22 s → 0 of 758 updates lost; byte estimate 1.5–7 % conservative |
+| NSL-KDD attack-detection F1 (E18) | 0.90 vs top-k 0.79 at the tightest budget; all methods reach 0.89–0.92 with more bytes |
+| Kafka (K1–K4, v4) | coordinator SIGKILL → restored in 1.11 s, state identical to a never-failed shadow; broker down 22 s → 0 of 758 updates lost; 30–38 ms median latency at 5–50 nodes; 765 MB total RAM; byte estimate 1.5–7 % conservative |
+| Container deployment (D1, 10 edge containers, kernel bandwidth caps) | Intel Lab: 1.075 with 34 kB vs top-k 1.188, Periodic-Δ 2.547; SynDrift: 1.005 with 33 kB vs top-k 1.019 |
 
 Where FedCAST does **not** win:
 - On static streams, top-k magnitude is equally good.

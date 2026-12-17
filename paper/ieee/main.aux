@@ -1,0 +1,165 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{zhang1996birch,aggarwal2003clustream,cao2006denstream}
+\citation{cormode2007divide,gama2011dgclust,tran2013communication}
+\citation{dennis2021kfed,zhang2025afcl}
+\citation{aji2017sparse,stich2018sparsified,karimireddy2019ef}
+\@writefile{toc}{\contentsline {section}{\numberline {I}Introduction}{1}{section.1}\protected@file@percent }
+\citation{aggarwal2003clustream}
+\citation{zhang1996birch}
+\citation{cao2006denstream}
+\citation{hahsler2016dbstream}
+\citation{zubaroglu2021review,gama2014survey}
+\citation{cormode2007divide}
+\citation{gama2011dgclust}
+\citation{tran2013communication}
+\citation{balcan2013distributed}
+\citation{dennis2021kfed}
+\citation{stallmann2022ffcm}
+\citation{zhang2025afcl}
+\citation{angelova2025fedclulearn}
+\citation{silva2022federated,li2025dfas}
+\citation{mcmahan2017fedavg,kairouz2021advances}
+\citation{aji2017sparse,lin2018dgc,sattler2020stc}
+\citation{alistarh2017qsgd}
+\citation{stich2018sparsified,karimireddy2019ef}
+\citation{ghosh2021eventgrad,zehtabi2022event}
+\citation{martin2022kafkaml,carnerero2024kafkaml}
+\citation{kreps2011kafka,carbone2017flinkstate}
+\citation{zhang1996birch,cao2006denstream}
+\citation{aggarwal2003clustream}
+\citation{cao2006denstream}
+\citation{aji2017sparse,stich2018sparsified}
+\@writefile{toc}{\contentsline {section}{\numberline {II}Related Work}{2}{section.2}\protected@file@percent }
+\newlabel{sec:related}{{II}{2}{Related Work}{section.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {III}Problem Formulation}{2}{section.3}\protected@file@percent }
+\newlabel{sec:problem}{{III}{2}{Problem Formulation}{section.3}{}}
+\newlabel{eq:cost}{{2}{2}{Problem Formulation}{equation.3.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {IV}FedCAST}{2}{section.4}\protected@file@percent }
+\newlabel{sec:method}{{IV}{2}{FedCAST}{section.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-A}}Local Summarization}{2}{subsection.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-B}}The Value of an Update}{2}{subsection.4.2}\protected@file@percent }
+\newlabel{prop:exact}{{1}{2}{Exact staleness excess}{proposition.1}{}}
+\newlabel{eq:excess}{{3}{2}{Exact staleness excess}{equation.4.3}{}}
+\newlabel{cor:inplace}{{1}{2}{}{corollary.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces FedCAST over Apache Kafka. Edge nodes publish value-ranked, 8-bit CF deltas only when they are worth their byte cost. The coordinator applies them exactly once in per-node order, checkpoints to a compacted changelog, and broadcasts the global model (centres and masses) on a compacted topic, from which the edges compute the value of their updates.}}{3}{figure.1}\protected@file@percent }
+\newlabel{fig:arch}{{1}{3}{FedCAST over Apache Kafka. Edge nodes publish value-ranked, 8-bit CF deltas only when they are worth their byte cost. The coordinator applies them exactly once in per-node order, checkpoints to a compacted changelog, and broadcasts the global model (centres and masses) on a compacted topic, from which the edges compute the value of their updates}{figure.1}{}}
+\newlabel{eq:marginal}{{4}{3}{The Value of an Update}{equation.4.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-C}}Choosing a Set of Records}{3}{subsection.4.3}\protected@file@percent }
+\newlabel{sec:select}{{\mbox  {IV-C}}{3}{Choosing a Set of Records}{subsection.4.3}{}}
+\newlabel{eq:setvalue}{{5}{3}{Choosing a Set of Records}{equation.4.5}{}}
+\newlabel{prop:select}{{2}{3}{Selection}{proposition.2}{}}
+\newlabel{prop:magnitude}{{3}{3}{Magnitude can be arbitrarily worse}{proposition.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-D}}Budgeted Sending}{3}{subsection.4.4}\protected@file@percent }
+\newlabel{sec:policy}{{\mbox  {IV-D}}{3}{Budgeted Sending}{subsection.4.4}{}}
+\newlabel{eq:trigger}{{6}{3}{Budgeted Sending}{equation.4.6}{}}
+\newlabel{eq:dual}{{7}{3}{Budgeted Sending}{equation.4.7}{}}
+\newlabel{prop:budget}{{4}{3}{Budget}{proposition.4}{}}
+\citation{karimireddy2019ef}
+\citation{kanungo2004local}
+\citation{arthur2007kmeanspp}
+\citation{carbone2017flinkstate}
+\citation{tavallaee2009nslkdd}
+\citation{olson2017pmlb}
+\citation{intellab2004}
+\citation{vergara2012gas}
+\citation{blackard1999covtype}
+\citation{losing2016sam}
+\citation{hsu2019noniid}
+\citation{aji2017sparse,stich2018sparsified}
+\citation{dennis2021kfed}
+\@writefile{loa}{\contentsline {algorithm}{\numberline {1}{\ignorespaces FedCAST edge node $i$ (one tick)}}{4}{algorithm.1}\protected@file@percent }
+\newlabel{alg:edge}{{1}{4}{Aggregation}{algorithm.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-E}}8-bit Deltas with Error Feedback}{4}{subsection.4.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-F}}Aggregation}{4}{subsection.4.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {IV-G}}A Staleness-Robust Approximation Guarantee}{4}{subsection.4.7}\protected@file@percent }
+\newlabel{thm:robust}{{1}{4}{Staleness-robust approximation}{theorem.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {V}System Design on Apache Kafka}{4}{section.5}\protected@file@percent }
+\newlabel{sec:system}{{V}{4}{System Design on Apache Kafka}{section.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {VI}Experimental Setup}{4}{section.6}\protected@file@percent }
+\newlabel{sec:setup}{{VI}{4}{Experimental Setup}{section.6}{}}
+\citation{demsar2006statistical}
+\@writefile{lot}{\contentsline {table}{\numberline {I}{\ignorespaces Selection quality on 10{,}311 real node states: mean share of the optimal excess reduction, share of optimal choices, and share of choices that make the coordinator's model worse.}}{5}{table.1}\protected@file@percent }
+\newlabel{tab:optimal}{{I}{5}{Selection quality on 10{,}311 real node states: mean share of the optimal excess reduction, share of optimal choices, and share of choices that make the coordinator's model worse}{table.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {VII}Results}{5}{section.7}\protected@file@percent }
+\newlabel{sec:results}{{VII}{5}{Results}{section.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-A}}How Close to Optimal Is the Selection?}{5}{subsection.7.1}\protected@file@percent }
+\newlabel{sec:optimal}{{\mbox  {VII-A}}{5}{How Close to Optimal Is the Selection?}{subsection.7.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-B}}Is Value Better Than Magnitude?}{5}{subsection.7.2}\protected@file@percent }
+\newlabel{sec:value}{{\mbox  {VII-B}}{5}{Is Value Better Than Magnitude?}{subsection.7.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {II}{\ignorespaces FedCAST-v4 vs.\ top-$k$ magnitude and vs.\ FedCAST-v3 (all 8-bit, same budget controller), paired by dataset, setting, budget and seed. Gain: mean cost-ratio reduction.}}{5}{table.2}\protected@file@percent }
+\newlabel{tab:paired}{{II}{5}{FedCAST-v4 vs.\ top-$k$ magnitude and vs.\ FedCAST-v3 (all 8-bit, same budget controller), paired by dataset, setting, budget and seed. Gain: mean cost-ratio reduction}{table.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-C}}Comparison with Periodic and One-Shot Federated Clustering}{5}{subsection.7.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-D}}How the Design Evolved (Ablation)}{5}{subsection.7.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Cost ratio vs.\ uplink bytes on twelve settings (mean of 5 seeds; all methods 8-bit). Lower-left is better. Red (thick): FedCAST-v4; red (thin): FedCAST-v3; purple: top-$k$ magnitude with the same budget controller; cyan: Periodic-$\Delta $; green: k-FED.}}{6}{figure.2}\protected@file@percent }
+\newlabel{fig:v3}{{2}{6}{Cost ratio vs.\ uplink bytes on twelve settings (mean of 5 seeds; all methods 8-bit). Lower-left is better. Red (thick): FedCAST-v4; red (thin): FedCAST-v3; purple: top-$k$ magnitude with the same budget controller; cyan: Periodic-$\Delta $; green: k-FED}{figure.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Mean ranks of the five methods over 31 budget-matched blocks (Nemenyi, $\alpha =0.05$).}}{6}{figure.3}\protected@file@percent }
+\newlabel{fig:cd}{{3}{6}{Mean ranks of the five methods over 31 budget-matched blocks (Nemenyi, $\alpha =0.05$)}{figure.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {III}{\ignorespaces Design evolution: win rate against top-$k$ magnitude on non-stationary streams (paired; $p$ one-sided Wilcoxon).}}{6}{table.3}\protected@file@percent }
+\newlabel{tab:evolution}{{III}{6}{Design evolution: win rate against top-$k$ magnitude on non-stationary streams (paired; $p$ one-sided Wilcoxon)}{table.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-E}}Stress Tests: Dimension, Scale and a Task Metric}{6}{subsection.7.5}\protected@file@percent }
+\newlabel{sec:stress}{{\mbox  {VII-E}}{6}{Stress Tests: Dimension, Scale and a Task Metric}{subsection.7.5}{}}
+\citation{zhang2025afcl}
+\citation{epasto2023dpstream}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-F}}Heterogeneity and Drift}{7}{subsection.7.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-G}}Systems Evaluation}{7}{subsection.7.7}\protected@file@percent }
+\newlabel{sec:systems}{{\mbox  {VII-G}}{7}{Systems Evaluation}{subsection.7.7}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {IV}{\ignorespaces Multi-container deployment (single runs; 10 edge containers with kernel bandwidth caps; real broker; all methods 8-bit). Uplink kB and cost ratio.}}{7}{table.4}\protected@file@percent }
+\newlabel{tab:deploy}{{IV}{7}{Multi-container deployment (single runs; 10 edge containers with kernel bandwidth caps; real broker; all methods 8-bit). Uplink kB and cost ratio}{table.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {\mbox  {VII-H}}What Did Not Work}{7}{subsection.7.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {VIII}Discussion and Limitations}{7}{section.8}\protected@file@percent }
+\newlabel{sec:discussion}{{VIII}{7}{Discussion and Limitations}{section.8}{}}
+\bibstyle{IEEEtran}
+\bibdata{references}
+\bibcite{zhang1996birch}{1}
+\bibcite{aggarwal2003clustream}{2}
+\bibcite{cao2006denstream}{3}
+\bibcite{cormode2007divide}{4}
+\bibcite{gama2011dgclust}{5}
+\bibcite{tran2013communication}{6}
+\bibcite{dennis2021kfed}{7}
+\bibcite{zhang2025afcl}{8}
+\bibcite{aji2017sparse}{9}
+\bibcite{stich2018sparsified}{10}
+\bibcite{karimireddy2019ef}{11}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces ARI over time (20\,s window; mean of 5 seeds). On SynDrift, new clusters emerge at 105\,s and 195\,s; on Pen-Digits and Letter, node class sets rotate at 150\,s.}}{8}{figure.4}\protected@file@percent }
+\newlabel{fig:drift}{{4}{8}{ARI over time (20\,s window; mean of 5 seeds). On SynDrift, new clusters emerge at 105\,s and 195\,s; on Pen-Digits and Letter, node class sets rotate at 150\,s}{figure.4}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Per-node cumulative uplink with $B/W=10$ and $20$\,B/s. Dashed: hard envelope $\kappa +Bt$ (Proposition~\ref {prop:budget}); dotted: rate $Bt$.}}{8}{figure.5}\protected@file@percent }
+\newlabel{fig:budget}{{5}{8}{Per-node cumulative uplink with $B/W=10$ and $20$\,B/s. Dashed: hard envelope $\kappa +Bt$ (Proposition~\ref {prop:budget}); dotted: rate $Bt$}{figure.5}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Real Kafka, 5--50 nodes: end-to-end latency (left) and uplink bytes (right, log scale).}}{8}{figure.6}\protected@file@percent }
+\newlabel{fig:kscale}{{6}{8}{Real Kafka, 5--50 nodes: end-to-end latency (left) and uplink bytes (right, log scale)}{figure.6}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {IX}Conclusion}{8}{section.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{References}{8}{section*.1}\protected@file@percent }
+\bibcite{hahsler2016dbstream}{12}
+\bibcite{zubaroglu2021review}{13}
+\bibcite{gama2014survey}{14}
+\bibcite{balcan2013distributed}{15}
+\bibcite{stallmann2022ffcm}{16}
+\bibcite{angelova2025fedclulearn}{17}
+\bibcite{silva2022federated}{18}
+\bibcite{li2025dfas}{19}
+\bibcite{mcmahan2017fedavg}{20}
+\bibcite{kairouz2021advances}{21}
+\bibcite{lin2018dgc}{22}
+\bibcite{sattler2020stc}{23}
+\bibcite{alistarh2017qsgd}{24}
+\bibcite{ghosh2021eventgrad}{25}
+\bibcite{zehtabi2022event}{26}
+\bibcite{martin2022kafkaml}{27}
+\bibcite{carnerero2024kafkaml}{28}
+\bibcite{kreps2011kafka}{29}
+\bibcite{carbone2017flinkstate}{30}
+\bibcite{kanungo2004local}{31}
+\bibcite{arthur2007kmeanspp}{32}
+\bibcite{tavallaee2009nslkdd}{33}
+\bibcite{olson2017pmlb}{34}
+\bibcite{intellab2004}{35}
+\bibcite{vergara2012gas}{36}
+\bibcite{blackard1999covtype}{37}
+\bibcite{losing2016sam}{38}
+\bibcite{hsu2019noniid}{39}
+\bibcite{demsar2006statistical}{40}
+\bibcite{epasto2023dpstream}{41}
+\gdef \@abspage@last{9}

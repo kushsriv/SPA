@@ -1,0 +1,22 @@
+{
+ "method": "fedcast",
+ "param": 10.0,
+ "dataset": "syndrift",
+ "nodes": 10,
+ "speed": 5.0,
+ "wall_seconds": 61.20952391624451,
+ "node_ids": [
+  7
+ ],
+ "bytes_up_estimate": 3270.0,
+ "kafka_txmsg_bytes": 3036.0,
+ "kafka_tx_bytes": 4837.0,
+ "msgs_up": 13,
+ "delivery_errors": 0,
+ "produce_latency_ms_p50": 198.29535484313965,
+ "produce_latency_ms_p95": 205.79380989074704,
+ "global_model_latency_ms_p50": 112.3570203781128,
+ "ari": null,
+ "edge_rss_mb": 166.828125,
+ "series": []
+}
