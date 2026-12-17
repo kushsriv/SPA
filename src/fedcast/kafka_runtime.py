@@ -17,7 +17,10 @@ from __future__ import annotations
 
 import json
 import os
-import resource
+try:
+    import resource          # Unix only
+except ImportError:          # Windows
+    resource = None
 import signal
 import time
 from dataclasses import dataclass, field
@@ -45,7 +48,31 @@ def rss_mb() -> float:
                     return int(line.split()[1]) / 1024
     except OSError:
         pass
-    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+    if resource is not None:
+        return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+    return _windows_rss_mb()
+
+
+def _windows_rss_mb() -> float:
+    """Working-set size of this process on Windows (no `resource` module there)."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class PMC(ctypes.Structure):
+            _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                        ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                        ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                        ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                        ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
+        c = PMC()
+        c.cb = ctypes.sizeof(PMC)
+        h = ctypes.windll.kernel32.GetCurrentProcess()
+        if ctypes.windll.psapi.GetProcessMemoryInfo(h, ctypes.byref(c), c.cb):
+            return c.WorkingSetSize / 2 ** 20
+    except Exception:
+        pass
+    return float("nan")
 
 
 def _producer(bootstrap: str, stats: dict | None = None, **extra) -> Producer:
