@@ -149,6 +149,29 @@ def experiments(seeds: int):
     V3 = {"rank": "lloyd+", "quant": True, "overflow": True}
     E["E14"] = [(ds, v(base, method="fedcast", param=B, seed=s, **V3), "fedcast-v3")
                 for ds, base in settings for B in (2, 5, 10, 20, 50) for s in S]
+    # E19 - FedCAST-v4 (sequential exact-value selection, never a harmful record) on E14's settings
+    V4 = {"rank": "v4", "quant": True, "overflow": True}
+    E["E19"] = [(ds, v(base, method="fedcast", param=B, seed=s, **V4), "fedcast-v4")
+                for ds, base in settings for B in (2, 5, 10, 20, 50) for s in S]
+    # E16-E18 - the v4 robustness suite: FedCAST-v3 vs every compressible baseline (all 8-bit)
+    def suite(ds, base, budgets, periods=(30, 60, 120, 240)):
+        runs = [(ds, v(base, method="raw", seed=s), "raw") for s in S]
+        runs += [(ds, v(base, method="fedcast", param=B, seed=s, **V3), "fedcast-v3") for B in budgets for s in S]
+        runs += [(ds, v(base, method="fedcast", param=B, seed=s, **V4), "fedcast-v4") for B in budgets for s in S]
+        runs += [(ds, v(base, method="fedcast", param=B, seed=s, rank="norm", **Q), "topk-q")
+                 for B in budgets for s in S]
+        runs += [(ds, v(base, method=m, param=T, seed=s, **Q), f"{m}-q")
+                 for m in ("pdelta", "kfed") for T in periods for s in S]
+        return runs
+    # E16 - high-dimensional streams: a record costs 14+d bytes, so budgets scale with d
+    E["E16"] = (suite("syndrift-d64", BASE, (5, 10, 20, 50, 150))
+                + suite("syndrift-d256", BASE, (20, 50, 100, 200, 500)))
+    # E17 - scale: 100 edge nodes on a drifting and an evolving real stream
+    BIG = v(BASE, nodes=100)
+    E["E17"] = (suite("syndrift", BIG, (2, 5, 10, 20)) + suite("pendigits", v(BIG, partition="evolve:0.3"), (2, 5, 10, 20)))
+    # E18 - task metric: attack-detection F1 on NSL-KDD, static and evolving
+    E["E18"] = (suite("nslkdd", BASE, (2, 5, 10, 20, 50))
+                + suite("nslkdd", v(BASE, partition="evolve:0.3"), (2, 5, 10, 20, 50)))
     return E
 
 

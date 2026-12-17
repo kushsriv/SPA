@@ -53,7 +53,7 @@ class SimConfig:
     use_novelty: bool = True
     full_summary: bool = False
     gamma: float = 0.9
-    rank: str = "objective"       # objective | norm | uniform | lloyd | lloyd+ (FedCAST scoring)
+    rank: str = "objective"       # objective | norm | uniform | lloyd | lloyd+ | v4 (FedCAST scoring)
     overflow: bool = False           # use-it-or-lose-it sends when the token bucket is about to overflow
     adaptive_q: bool = False         # budget-adaptive summary resolution
     q_horizon: float = 60.0          # a full summary may cost at most this many seconds of budget
@@ -263,7 +263,8 @@ def run(cfg: SimConfig, ds: Dataset, verbose: bool = False, probe=None) -> dict:
                 w = all_idx[lo:hi]
                 if len(w) > cfg.eval_max:
                     w = w[np.linspace(0, len(w) - 1, cfg.eval_max).astype(int)]
-                r = evaluate(ds.X[w], ds.y[w], coord.model.centers, focus=focus or minority)
+                r = evaluate(ds.X[w], ds.y[w], coord.model.centers, focus=focus or minority,
+                             normal=0 if ds.name == "nslkdd" else None)
                 r["t"] = t
                 r["bytes"] = sum(nd.bytes_up for nd in nodes)
                 r["node_bytes"] = [nd.bytes_up for nd in nodes]
@@ -290,7 +291,7 @@ def run(cfg: SimConfig, ds: Dataset, verbose: bool = False, probe=None) -> dict:
         "dim": d,
         "focus_classes": focus or minority,
         "ari": avg("ari"), "nmi": avg("nmi"), "purity": avg("purity"), "ssq": avg("ssq"),
-        "macro_recall": avg("macro_recall"), "focus_recall": avg("focus_recall"),
+        "macro_recall": avg("macro_recall"), "focus_recall": avg("focus_recall"), "attack_f1": avg("attack_f1"),
         "bytes_up": float(up.sum()),
         "bytes_up_per_node": up.tolist(),
         "wire_up": float(sum(nd.wire_up for nd in nodes)),

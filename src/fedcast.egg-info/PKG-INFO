@@ -9,3 +9,4 @@ Requires-Dist: scikit-learn>=1.4
 Requires-Dist: confluent-kafka>=2.6
 Requires-Dist: matplotlib>=3.8
 Requires-Dist: pyyaml>=6.0
+Requires-Dist: pandas>=2.2

@@ -254,6 +254,66 @@ def _per_mc_lloyd(node, now: float, slots, dels, centers: np.ndarray, weights: n
     return slots, e_s, dels, e_d, 0.0
 
 
+def _per_mc_seq(node, now: float, slots, dels, centers: np.ndarray, weights: np.ndarray,
+                harm_tol: float = 1e-3):
+    """FedCAST-v4 ranking: sequential greedy on the exact value of a *set* of records.
+
+    The residual is taken after the deletions (which are always sent). Records are picked
+    one at a time by their marginal value given the records already picked, so a pair of
+    records that cancel is valued jointly; each record's score is its gain when picked.
+    Records never picked keep score 0, and `harmful` marks those whose marginal value at
+    the end is clearly negative (sending them alone would raise the server's excess), so the
+    caller never adds a tie-break to them. See selection.py for the theory and tests.
+    """
+    (n1, L1, S1), (n0, L0, S0), (nd, Ld, Sd) = _cf_pairs(node, now, slots, dels)
+    k, d = centers.shape
+    N = np.maximum(np.asarray(weights, float), 1e-9)
+
+    def lab_of(n, L):
+        if len(n) == 0:
+            return np.zeros(0, int)
+        return sqdist(L / np.maximum(n, 1e-12)[:, None], centers).argmin(1)
+    has = n0 > 0
+    a1, a0, ad = lab_of(n1, L1), np.zeros(len(n0), int), lab_of(nd, Ld)
+    if has.any():
+        a0[has] = lab_of(n0[has], L0[has])
+    U1 = L1 - n1[:, None] * centers[a1]
+    U0 = np.where(has[:, None], L0 - n0[:, None] * centers[a0], 0.0)
+    one = (~has) | (a1 == a0)
+    P1, c1 = np.where(one[:, None], U1 - U0, U1), a1
+    P2, c2 = np.where(one[:, None], 0.0, -U0), np.where(one, a1, a0)
+    Ud = -(Ld - nd[:, None] * centers[ad]) if len(nd) else np.zeros((0, d))
+    r = np.zeros((k, d))
+    np.add.at(r, c1, P1)
+    np.add.at(r, c2, P2)
+    B = np.zeros((k, d))
+    if len(nd):
+        np.add.at(B, ad, Ud)
+    r += B
+    e_d = (np.maximum((2.0 * (Ud * r[ad]).sum(1) - (Ud * Ud).sum(1)) / N[ad], 0.0) if len(nd)
+           else np.zeros(0))
+    rr = r - B
+    total = float((np.square(rr).sum(1) / N).sum())
+    q = (P1 * P1).sum(1) / N[c1] + (P2 * P2).sum(1) / N[c2]
+    gains = np.zeros(len(slots))
+    left = np.ones(len(slots), bool)
+    g = np.zeros(len(slots))
+    order = []
+    for _ in range(len(slots)):
+        g = 2.0 * ((P1 * rr[c1]).sum(1) / N[c1] + (P2 * rr[c2]).sum(1) / N[c2]) - q
+        g[~left] = -np.inf
+        a = int(np.argmax(g)) if len(g) else 0
+        if not len(g) or g[a] <= 0:
+            break
+        gains[a] = g[a]
+        order.append(a)
+        left[a] = False
+        rr[c1[a]] -= P1[a]
+        rr[c2[a]] -= P2[a]
+    harmful = left & (g < -harm_tol * max(total, 1e-300))
+    return slots, gains, dels, e_d, 0.0, harmful, order
+
+
 # ---------------------------------------------------------------- FedCAST
 class FedCAST(Policy):
     """Budget-constrained, link-aware, objective-linked send policy.
@@ -303,11 +363,25 @@ class FedCAST(Policy):
         from .codec import KAFKA_RECORD_OVERHEAD, summary_size
         self._refill(node, now)
         g = node.global_model
-        if g is None and self.rank in ("objective", "hybrid", "lloyd", "lloydj", "lloyd+"):  # bootstrap: the server has no model yet
+        if g is None and self.rank in ("objective", "hybrid", "lloyd", "lloydj", "lloyd+", "v4"):  # bootstrap: the server has no model yet
             size = node.pending_bytes(full=True)
             ok = size > 0 and not node.sent and ((not self.use_bucket) or self.tokens >= size)
             return Decision(full=True) if ok else None
-        if self.rank in ("lloyd", "lloydj", "lloyd+"):
+        if self.rank == "v4":
+            slots, dels = node.dirty()
+            if not slots and not dels:
+                return None
+            slots, e_s, dels, e_d, novelty, harmful, picks = _per_mc_seq(node, now, slots, dels, g.centers,
+                                                                         g.weights)
+            # magnitude tie-break as in v3, but never for records that would hurt the server
+            _, m_s, _, m_d, _ = _per_mc_simple(node, now, slots, dels, "norm")
+            m_s = np.where(harmful, 0.0, m_s)
+            zv = e_s.sum() + e_d.sum()
+            zm = max(m_s.sum() + m_d.sum(), 1e-12)
+            scale = zv if zv > 0 else 1.0
+            e_s = e_s + self.tie_eps * scale * m_s / zm
+            e_d = e_d + self.tie_eps * scale * m_d / zm
+        elif self.rank in ("lloyd", "lloydj", "lloyd+"):
             slots, dels = node.dirty()
             if not slots and not dels:
                 return None
@@ -337,6 +411,11 @@ class FedCAST(Policy):
             covered = delta
         else:
             order = np.argsort(-e_s)
+            if self.rank == "v4":
+                # the greedy picks first, in pick order (later picks are conditional on earlier
+                # ones); then the remaining harmless records by their tie-break score
+                rest = [a for a in order if a not in set(picks)]
+                order = np.array(list(picks) + rest, dtype=int)
             target = self.gamma * delta - float(e_d.sum())
             cum = np.cumsum(e_s[order])
             cnt = int(np.searchsorted(cum, target) + 1) if target > 0 else 0

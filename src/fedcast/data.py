@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import gzip
 import io
+import re
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -134,7 +135,13 @@ def synthetic(n: int = 60000, k: int = 15, d: int = 10, seed: int = 0, sep: floa
         m = y == c
         u[m] = rng.uniform(0.0, stop, m.sum())
     Z = rng.normal(size=(n, d)) * scales[y]
-    X = centers[y] + velocity[y] * u[:, None] + np.einsum("nij,nj->ni", np.stack(rot)[y], Z)
+    if d <= 32:
+        X = centers[y] + velocity[y] * u[:, None] + np.einsum("nij,nj->ni", np.stack(rot)[y], Z)
+    else:   # same transform, per cluster, without an (n, d, d) temporary
+        X = centers[y] + velocity[y] * u[:, None]
+        for j in range(k):
+            m = y == j
+            X[m] += Z[m] @ rot[j].T
     return Dataset("syndrift", X, y, u=u)
 
 
@@ -213,6 +220,10 @@ def _cached(name: str, builder, max_points: int) -> Dataset:
 def load(name: str, seed: int = 0, max_points: int | None = None) -> Dataset:
     if name in ("synthetic", "syndrift"):
         ds = synthetic(seed=seed)
+    elif re.fullmatch(r"syndrift-d\d+", name):        # high-dimensional SynDrift, e.g. syndrift-d256
+        D = int(name.split("-d")[1])
+        ds = synthetic(seed=seed, d=D)
+        ds = Dataset(name, ds.X, ds.y, u=ds.u)
     elif name == "nslkdd":
         ds = nslkdd()
     elif name in ("shuttle", "pendigits", "letter"):
