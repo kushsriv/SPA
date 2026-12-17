@@ -44,15 +44,17 @@ Federated clustering, data streams, concept drift, communication efficiency, non
 
 Stream clustering handles the first constraint with compact, additive micro-cluster summaries~\cite{zhang1996birch,aggarwal2003clustream,cao2006denstream}. Distributed variants ship these summaries to a coordinator~\cite{cormode2007divide,gama2011dgclust,tran2013communication}, and federated clustering copes with heterogeneity on static data~\cite{dennis2021kfed,zhang2025afcl}. Every edge node, however, faces a question at every instant that none of these works answers in a principled way: \emph{is sending an update now worth its network cost, and if so, which part of the model should be sent?} Schedules (periodic updates, one-shot federated clustering) waste bytes when nothing changes and leave the coordinator stale exactly when the data drift. Communication-efficient federated learning ranks updates by their \emph{magnitude}, e.g.\ top-$k$ sparsification with error feedback~\cite{aji2017sparse,stich2018sparsified,karimireddy2019ef}. As we show, magnitude is the wrong currency for clustering: large changes are often worthless (a cluster growing in place), and small ones can be critical (the first points of a new cluster).
 
-\textbf{Key insight.} With the assignment of summaries to centres fixed, the extra k-means cost that staleness causes at the coordinator has an \emph{exact closed form}: for a centre $\hat c_j$ computed from stale summaries, the cost exceeds its optimum by $\|\Delta L_j-\Delta N_j\hat c_j\|^2/N_j$, where $\Delta L_j,\Delta N_j$ are the unsent changes of the linear sum and mass of cluster~$j$ (Proposition~\ref{prop:exact}). Each device knows its own contribution to these quantities and receives $\hat c_j,N_j$ with the global model, so it can compute the exact \emph{value} of sending each of its micro-clusters.
+\textbf{Key insight.} With the assignment of summaries to centres fixed, the extra k-means cost that staleness causes at the coordinator has an \emph{exact closed form}: for a centre $\hat c_j$ computed from stale summaries, the cost exceeds its optimum by $\|\Delta L_j-\Delta N_j\hat c_j\|^2/N_j$, where $\Delta L_j,\Delta N_j$ are the unsent changes of the linear sum and mass of cluster~$j$ (Proposition~\ref{prop:exact}). Each device knows its own contribution to these quantities and receives $\hat c_j,N_j$ with the global model, so it can compute the exact \emph{value} of sending each of its micro-clusters, and of any set of them. Choosing what to send then becomes a small optimization problem that the device solves near-optimally, and that magnitude-based selection provably cannot solve.
+
+\textbf{Scope.} Our claim is specific: under a byte budget, communicating by value beats communicating by magnitude when the data \emph{evolve}. On static streams the two coincide, which our experiments confirm.
 
 \textbf{Contributions.}
 \begin{enumerate}
-\item \emph{Value of an update.} The closed-form value above, its marginal form for greedy selection, and the observation that it is zero for in-place growth and large for emerging mass.
-\item \emph{FedCAST}, a budget-aware federated stream clustering system built on this value: value-greedy cluster-feature (CF) deltas with a magnitude tie-break, a scale-free exponentiated dual-ascent threshold, a hard token-bucket budget with use-it-or-lose-it sends, and 8-bit deltas with error feedback.
+\item \emph{Value of an update and of a set of updates.} The closed-form value above; the exact value of a set of records, which decomposes into marginal values plus a pairwise interaction; a selection guarantee (greedy is optimal without interaction and within the interaction gap otherwise); and a proof that magnitude-based selection can be arbitrarily worse (Propositions~\ref{prop:exact}--\ref{prop:magnitude}).
+\item \emph{FedCAST}, a budget-aware federated stream clustering system built on this value: sequential exact-value selection of cluster-feature (CF) deltas that never sends a harmful record, a scale-free exponentiated dual-ascent threshold, a hard token-bucket budget with use-it-or-lose-it sends, and 8-bit deltas with error feedback.
 \item \emph{Guarantees}: a staleness-robust approximation bound $J(S;\hat C)\le\gamma\,\mathrm{OPT}(S)+(1+\gamma)U$ with a model-free, locally computable staleness $U$ (Theorem~\ref{thm:robust}), and a hard and long-run budget guarantee (Proposition~\ref{prop:budget}).
 \item \emph{A Kafka-native system}: per-key ordering, idempotent producers with sequence numbers, and a log-compacted changelog give exactly-once state and crash recovery without resends, in under 1\,GB of RAM.
-\item \emph{A rigorous evaluation}: 3{,}800+ seeded runs on eight datasets (static, drifting, evolving, and three \emph{naturally} drifting real streams, one of them naturally partitioned by device), paired statistical tests against an equally quantized top-$k$ compressor, real-broker fault injection, and a multi-container deployment with kernel bandwidth caps. We also report the ideas that did \emph{not} work.
+\item \emph{A rigorous evaluation}: a brute-force optimality check on 10{,}311 real selection problems; 4{,}800+ seeded runs on eight datasets (static, drifting, evolving, and three \emph{naturally} drifting real streams, one of them naturally partitioned by device), plus 256-dimensional streams, 100-node federations and an attack-detection task; paired statistical tests against an equally quantized top-$k$ compressor; real-broker fault injection; and a multi-container deployment with kernel bandwidth caps. We also report the ideas that did \emph{not} work.
 \end{enumerate}
 
 \section{Related Work}\label{sec:related}
@@ -112,10 +114,35 @@ Magnitude-based compressors~\cite{aji2017sparse,stich2018sparsified} rank update
 \begin{equation}\label{eq:marginal}
 v_{\mathrm{id}}=\big(2\,u_{\mathrm{id}}^{\!\top}r_j-\|u_{\mathrm{id}}\|^2\big)/N_j ,
 \end{equation}
-which is exact for the node's own contribution (other nodes' residuals are unknown to it and enter only through cross terms). Micro-clusters are ranked by $v_{\mathrm{id}}$. Change magnitude, normalized and weighted by $\epsilon=0.1$, breaks ties among zero-value refinements: \emph{value first, information second}.
+which is exact for the node's own contribution (other nodes' residuals are unknown to it and enter only through cross terms). Deletions are always sent, so $r_j$ is taken after them.
+
+\subsection{Choosing a Set of Records}\label{sec:select}
+A send carries several records, and records interact: sending one changes what the next is worth. Let record $a$ contribute $u_{a,j}$ to cluster $j$ (a record that moved between clusters touches two). Sending a set $S$ removes $U_{S,j}=\sum_{a\in S}u_{a,j}$, so the exact excess reduction is
+\begin{equation}\label{eq:setvalue}
+V(S)=\sum_j\frac{\|r_j\|^2-\|r_j-U_{S,j}\|^2}{N_j}=\sum_{a\in S}v_a+I(S),
+\end{equation}
+with marginal values $v_a$ as in~\eqref{eq:marginal} and the interaction $I(S)=-\sum_j\frac{2}{N_j}\sum_{a<b\in S}u_{a,j}^{\!\top}u_{b,j}$. Every 8-bit record has the same size, $14+d$ bytes, so a byte budget is a cardinality budget $K$.
+
+\begin{proposition}[Selection]\label{prop:select}
+Let $G$ be the $K$ records of highest marginal value and $S^*$ an optimal set of at most $K$ records. (i) $G$ maximizes the separable part $\sum_{a\in S}v_a$ exactly; if the records touch distinct clusters ($I\equiv0$), $G$ is optimal. (ii) In general, $V(G)\ge V(S^*)-\big(I(S^*)-I(G)\big)$. (iii) Sending every record removes the node's entire share of the excess, $\sum_j\|r_j\|^2/N_j$.
+\end{proposition}
+\begin{IEEEproof}
+Expanding $\|r_j-U_{S,j}\|^2$ gives~\eqref{eq:setvalue}. (i) A separable objective under a cardinality constraint is maximized by its $K$ largest terms. (ii) $V(G)=\sum_G v_a+I(G)\ge\sum_{S^*}v_a+I(G)=V(S^*)-I(S^*)+I(G)$. (iii) With $S$ all records, $U_{S,j}=r_j$.
+\end{IEEEproof}
+
+\begin{proposition}[Magnitude can be arbitrarily worse]\label{prop:magnitude}
+For every $M>0$ there is an instance with $K=1$ in which top-$k$ magnitude selection removes no excess while value selection removes more than $M$.
+\end{proposition}
+\begin{IEEEproof}
+Record $A$ adds $m$ points exactly at $\hat c_j$ ($u_A=0$, magnitude $\Theta(m)$); record $B$ adds $\varepsilon$ points at distance $D$ ($u_B=\varepsilon(x-\hat c_j)$). Then $v_A=0$ and $v_B=\varepsilon^2D^2/N_j$. Choose $D$ with $\varepsilon^2D^2/N_j>M$, then $m$ large enough that $A$ has the larger magnitude.
+\end{IEEEproof}
+
+Proposition~\ref{prop:magnitude} is not a corner case. A record's marginal value can also be \emph{negative}: when two records partly cancel, sending one alone moves the coordinator's centre the wrong way. Magnitude cannot see direction, and in our measurements (Section~\ref{sec:optimal}) top-$k$ selection made the coordinator's model worse in 19\,\% of decisions.
+
+\textit{FedCAST-v4 selection.} Rather than sorting by stand-alone values, the node picks records one at a time, each time taking the record with the largest marginal value given the records already picked (updating $r_j$ after each pick), and stops when no record has positive value. Pairs that cancel are thus valued jointly, and the gains of the picks sum exactly to $V$ of the picked set. Records left with a clearly negative marginal value are never sent. Change magnitude, normalized and weighted by $\epsilon=0.1$, breaks ties only among the remaining \emph{harmless} records (zero-value refinements): \emph{value first, information second, never harm}. The cost is $O(n^2d)$ for $n\le q$ dirty records, negligible next to ingestion.
 
 \subsection{Budgeted Sending}\label{sec:policy}
-Once per tick, a node selects the smallest top-ranked set of micro-clusters covering a fraction $\gamma=0.9$ of its total score. Together with pending deletions, this set yields a payload of $b$ bytes with covered score $D$. The node sends if
+Once per tick, a node takes the shortest prefix of its selection order (the greedy picks, then harmless records by tie-break score) covering a fraction $\gamma=0.9$ of its total score. Together with pending deletions, this set yields a payload of $b$ bytes with covered score $D$. The node sends if
 \begin{equation}\label{eq:trigger}
 D\ \ge\ \lambda_i\,p_i\,b \quad\text{or the token bucket is about to overflow,}
 \end{equation}
@@ -144,9 +171,9 @@ The coordinator applies each delta exactly once (sequence numbers per node), dec
 \begin{algorithmic}[1]
 \State ingest points into the decayed CF micro-clusters
 \State refill token bucket; if no global model yet, send a bootstrap summary
-\State for dirty micro-clusters: residuals $r_j$ and values $v_{\mathrm{id}}$ (Eq.~\ref{eq:marginal})
-\State score $\gets v/\sum v+\epsilon\cdot\text{magnitude}/\sum\text{magnitude}$
-\State $P\gets$ top-scored prefix covering $\gamma$ of the score; $b\gets$ bytes of $P$ (8-bit)
+\State residuals $r_j$ after deletions; sequential greedy on $V$ (Eq.~\ref{eq:setvalue}) gives picks and gains
+\State score $\gets$ gain $+\ \epsilon\cdot$ magnitude share (harmless records only)
+\State $P\gets$ shortest prefix (picks first) covering $\gamma$ of the score; $b\gets$ bytes of $P$
 \If{($D\ge\lambda p b$ \textbf{or} bucket nearly full) \textbf{and} tokens $\ge b$}
   \State produce delta to \texttt{fsc.summaries}, key \texttt{node-}$i$; store dequantized copy
 \EndIf
@@ -171,7 +198,7 @@ J(S;\hat C)\ \le\ \gamma\,\mathrm{OPT}(S)+(1+\gamma)\,U .
 For $\|c\|\le R$, by~\eqref{eq:cost}, $|J(\cf,c)-J(\widehat{\cf},c)|=|\Delta SS-2\Delta\LS^{\!\top}c+\Delta n\|c\|^2|\le|\Delta SS|+2R\|\Delta\LS\|+R^2|\Delta n|$. Since $|\min_c a_c-\min_c b_c|\le\max_c|a_c-b_c|$, summing over micro-clusters gives $|J(S;C)-J(\hat S;C)|\le U$ for every $C$ in the $R$-ball. Optimal centres are convex combinations of data points and lie in the ball. Therefore $J(S;\hat C)\le J(\hat S;\hat C)+U\le\gamma\,\mathrm{OPT}(\hat S)+U\le\gamma(\mathrm{OPT}(S)+U)+U$.
 \end{IEEEproof}
 
-With 8-bit deltas, $\hat S$ is the dequantized view, so $U$ also covers quantization error. Both the exactness of~\eqref{eq:excess} and the bound of Theorem~\ref{thm:robust} are checked numerically in the test suite.
+With 8-bit deltas, $\hat S$ is the dequantized view, so $U$ also covers quantization error. The exactness of~\eqref{eq:excess}, the decomposition~\eqref{eq:setvalue}, Propositions~\ref{prop:select} and~\ref{prop:magnitude}, the agreement of the policy's vectorized greedy with a reference implementation, and the bound of Theorem~\ref{thm:robust} are all checked numerically in the test suite.
 
 \textit{Complexity.} Per point: $O(qd)$. Per tick and node: $O(|\mathrm{dirty}|\,kd)$. Per aggregation: $O(I\,mq\,kd)$ over at most $mq$ micro-clusters, never over raw points.
 
@@ -183,30 +210,52 @@ Four Kafka semantics are part of FedCAST's correctness argument. \emph{Per-parti
 
 \textit{Settings.} Twelve settings, each with 10 nodes and 300\,s of stream: four static real datasets and SynDrift with Dirichlet(0.3) label skew~\cite{hsu2019noniid}; the four static real datasets turned into \emph{evolving} streams (each class gets a random birth time, as in MOA-style generators); and the three natural streams. Links alternate between WAN (80\,ms, 1\,\% loss, 5\,Mbit/s) and cellular (150\,ms, 3\,\%, 1\,Mbit/s).
 
-\textit{Methods.} \emph{FedCAST-v3} (this paper). \emph{Top-$k$ magnitude}: the same budget controller and token bucket, with micro-clusters ranked by change magnitude, i.e.\ top-$k$ sparsification with error feedback~\cite{aji2017sparse,stich2018sparsified}. \emph{Periodic-$\Delta$}: changed micro-clusters every $T$ seconds. \emph{k-FED}~\cite{dennis2021kfed}: $k'$ local centres every $T$ seconds, with the oracle $k'$. \textbf{All four use the same 8-bit encoding.} Budgets: $B/W\in\{2,\dots,50\}$\,B/s per node and $T\in\{30,\dots,240\}$\,s. \emph{Centralised-Raw} streams every point to one server-side micro-clusterer and is the quality reference.
+\textit{Methods.} \emph{FedCAST-v4} (this paper) and, as an ablation, \emph{FedCAST-v3} (stand-alone value ranking). \emph{Top-$k$ magnitude}: the same budget controller and token bucket, with micro-clusters ranked by change magnitude, i.e.\ top-$k$ sparsification with error feedback~\cite{aji2017sparse,stich2018sparsified}. \emph{Periodic-$\Delta$}: changed micro-clusters every $T$ seconds. \emph{k-FED}~\cite{dennis2021kfed}: $k'$ local centres every $T$ seconds, with the oracle $k'$. \textbf{All methods use the same 8-bit encoding.} Budgets: $B/W\in\{2,\dots,50\}$\,B/s per node and $T\in\{30,\dots,240\}$\,s. \emph{Centralised-Raw} streams every point to one server-side micro-clusterer and is the quality reference.
 
 \textit{Metrics and statistics.} Every 10\,s the coordinator's model is evaluated on the last 60\,s of data. The \emph{cost ratio} is its k-means cost divided by that of Centralised-Raw on the same seed (lower is better). Bytes are Kafka payload plus a 24-byte record overhead, validated to within 3\,\% of librdkafka's statistics. Each configuration uses 5 seeds. We report paired one-sided Wilcoxon tests (same dataset, setting, budget and seed) and Friedman tests with the Nemenyi critical difference over budget-matched blocks~\cite{demsar2006statistical}.
 
 \section{Results}\label{sec:results}
 
-\subsection{Is Value Better Than Magnitude?}\label{sec:value}
-Table~\ref{tab:paired} is the central result. Against the strongest federated-learning compressor, under identical 8-bit encoding and identical budgets, value-based communication wins 72\,\% of the 200 paired comparisons on non-stationary streams ($p=3.9\times10^{-11}$). It wins 75\,\% on the naturally drifting real streams ($p=2.3\times10^{-6}$), 68\,\% on evolving streams and 80\,\% on SynDrift. On static streams the two rankings tie, with magnitude marginally ahead (mean cost-ratio difference 0.003). This is what Proposition~\ref{prop:exact} predicts: when nothing drifts, value and magnitude select nearly the same updates; under evolution they diverge.
+\subsection{How Close to Optimal Is the Selection?}\label{sec:optimal}
+We first test Section~\ref{sec:select} directly. During FedCAST runs on six non-stationary settings (3 seeds, two budgets), every 30\,s we froze each node and solved its selection problem exactly: which $K\in\{1,2,4\}$ of its pending records maximize $V$? Nodes with more than 14 pending records yield a random 14-record sub-problem, and every rule is evaluated on the same instance. Table~\ref{tab:optimal} summarizes 10{,}311 instances. Sequential exact-value selection (FedCAST-v4) is optimal in 96--100\,\% of them and reaches more than 99\,\% of the optimal reduction on average. Stand-alone value ranking (v3) is close at $K=1$ but degrades as $K$ grows, because it ignores interactions, and its tie-break occasionally adds a record with negative value: in 0.7\,\% of instances its choice made the model worse. Top-$k$ magnitude was optimal in 7--38\,\% of instances, and in 19\,\% its choice \emph{increased} the coordinator's excess.
 
 \begin{table}[t]
 \centering
-\caption{FedCAST-v3 vs.\ top-$k$ magnitude (both 8-bit, same budget controller), paired by dataset, setting, budget and seed.}\label{tab:paired}
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lrrrr@{}}
+\caption{Selection quality on 10{,}311 real node states: mean share of the optimal excess reduction, share of optimal choices, and share of choices that make the coordinator's model worse.}\label{tab:optimal}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lccc@{}}
 \toprule
-Setting & pairs & v3 better & mean gain & $p$\\
+Rule & $K=1$ & $K=2$ & $K=4$\\
 \midrule
-Static real & 100 & 35\,\% & $-0.003$ & 0.97\\
-Drifting (SynDrift) & 25 & \textbf{80\,\%} & $+0.062$ & $1.1\times10^{-4}$\\
-Evolving real & 100 & \textbf{68\,\%} & $+0.017$ & $1.5\times10^{-4}$\\
-Naturally drifting real & 75 & \textbf{75\,\%} & $+0.069$ & $2.3\times10^{-6}$\\
+FedCAST-v4 (sequential value) & \textbf{1.000} / 100\,\% & \textbf{0.995} / 99\,\% & \textbf{0.990} / 96\,\%\\
+FedCAST-v3 (value + tie-break) & 0.999 / 98\,\% & 0.941 / 82\,\% & 0.015 / 53\,\%\\
+Top-$k$ magnitude & $-1.35$ / 38\,\% & $-0.89$ / 19\,\% & $-0.69$ / 7\,\%\\
 \midrule
-All non-stationary & 200 & \textbf{72\,\%} & $+0.042$ & $3.9\times10^{-11}$\\
-All & 300 & 60\,\% & $+0.027$ & $2.4\times10^{-8}$\\
+Harmful choices & \multicolumn{3}{c}{v4 0.0\,\%, v3 0.7\,\%, top-$k$ 19.1\,\%}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Is Value Better Than Magnitude?}\label{sec:value}
+Table~\ref{tab:paired} is the central end-to-end result. Against the strongest federated-learning compressor, under identical 8-bit encoding and identical budgets, FedCAST-v4 wins 82.5\,\% of the 200 paired comparisons on non-stationary streams ($p=1.2\times10^{-18}$), 87\,\% on the naturally drifting real streams ($p=1.7\times10^{-11}$), 76\,\% on evolving streams and 96\,\% on SynDrift. On static streams the two tie (40\,\%, $p=0.65$). This is what Proposition~\ref{prop:exact} predicts: when nothing drifts, value and magnitude select nearly the same records; under evolution they diverge. The sequential selection of v4 also beats v3 directly, in 70.5\,\% of non-stationary pairs ($p=4\times10^{-10}$), and raises the mean gain over top-$k$ from 0.042 to 0.069.
+
+\begin{table}[t]
+\centering
+\caption{FedCAST-v4 vs.\ top-$k$ magnitude and vs.\ FedCAST-v3 (all 8-bit, same budget controller), paired by dataset, setting, budget and seed. Gain: mean cost-ratio reduction.}\label{tab:paired}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+ & & \multicolumn{2}{c}{vs.\ top-$k$} & \multicolumn{2}{c}{vs.\ v3}\\
+\cmidrule(lr){3-4}\cmidrule(l){5-6}
+Setting & pairs & better (gain) & $p$ & better & $p$\\
+\midrule
+Static real & 100 & 40\,\% ($+0.003$) & 0.65 & 62\,\% & $0.006$\\
+Drifting (SynDrift) & 25 & \textbf{96\,\%} ($+0.064$) & $4\times10^{-7}$ & 80\,\% & $3\times10^{-4}$\\
+Evolving real & 100 & \textbf{76\,\%} ($+0.032$) & $2\times10^{-6}$ & 67\,\% & $1\times10^{-4}$\\
+Naturally drifting & 75 & \textbf{87\,\%} ($+0.120$) & $2\times10^{-11}$ & 72\,\% & $2\times10^{-6}$\\
+\midrule
+Non-stationary & 200 & \textbf{82.5\,\%} ($+0.069$) & $1\times10^{-18}$ & 70.5\,\% & $4\times10^{-10}$\\
+All & 300 & 68\,\% ($+0.047$) & $1\times10^{-16}$ & 68\,\% & $2\times10^{-11}$\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -214,22 +263,22 @@ All & 300 & 60\,\% & $+0.027$ & $2.4\times10^{-8}$\\
 The effect also appears without quantization. In float32 on the same seeds (250 pairs), the exact value beats magnitude in 75\,\% of non-stationary pairs ($p=7.4\times10^{-9}$). It reduces the excess cost over the centralized learner by 86\,\% on SynDrift and 71\,\% on evolving Pen-Digits, and ties on static streams.
 
 \subsection{Comparison with Periodic and One-Shot Federated Clustering}
-Fig.~\ref{fig:v3} shows cost--bytes fronts on all twelve settings, and Fig.~\ref{fig:cd} ranks the methods over the 31 budget-matched blocks in which all four can operate (1\,\%, 3\,\% and 10\,\% of the Centralised-Raw bytes; Friedman $p=6.8\times10^{-12}$). Budgeted sparse communication, whether value- or magnitude-ranked, dominates schedules: FedCAST-v3 and top-$k$ are statistically tied in mean rank (1.68 and 1.61), and both are far ahead of Periodic-$\Delta$ (3.23) and k-FED (3.48). FedCAST-v3 wins the tight-budget blocks on non-stationary data. At 1\,\% of raw traffic it reaches 1.015 on SynDrift (top-$k$ 1.052, k-FED 1.127) and 1.217 on Intel Lab (1.429, 3.284). At 3\,\% it reaches 1.049 on evolving Pen-Digits (1.114, 1.189) and 1.127 on Gas (1.210, 1.166). To reach a cost ratio of 1.10, it needs 18\,kB on SynDrift (top-$k$ 25, k-FED 29, Periodic-$\Delta$ 69), 23\,kB on evolving Pen-Digits (32, 29, 78) and 36\,kB on Intel Lab (57; neither schedule reaches 1.10). k-FED remains the most frugal method at the very lowest byte counts on some static and natural streams (Pen-Digits, Gas, CoverType), in the regime of well-separated local clusters that its theory covers.
+Fig.~\ref{fig:v3} shows cost--bytes fronts on all twelve settings, and Fig.~\ref{fig:cd} ranks the five methods over the 31 budget-matched blocks in which all can operate (1\,\%, 3\,\% and 10\,\% of the Centralised-Raw bytes; Friedman $p=3.7\times10^{-16}$). FedCAST-v4 has the best mean rank (1.77), ahead of top-$k$ (2.16) and v3 (2.35), and all three are far ahead of Periodic-$\Delta$ (4.23) and k-FED (4.48). We state the limit of this evidence plainly: the gaps among v4, top-$k$ and v3 are smaller than the Nemenyi critical difference (1.10), so the rank test alone does not separate them. Budget-matched blocks pool static and drifting data and take each method's best point under a budget; the paired tests of Table~\ref{tab:paired}, which compare like with like, are where the effect of value-based selection is decisive. FedCAST-v4 wins the tight-budget blocks on non-stationary data: at 1\,\% of raw traffic it reaches 1.014 on SynDrift (top-$k$ 1.052, k-FED 1.127) and 1.168 on Intel Lab (1.429, 3.284), and at 3\,\% it reaches 1.107 on Gas (1.210, 1.166). To reach a cost ratio of 1.10, it needs 18\,kB on SynDrift (top-$k$ 25, k-FED 29, Periodic-$\Delta$ 69), 21\,kB on evolving Pen-Digits (32, 29, 78), 34\,kB on Intel Lab (57; neither schedule reaches 1.10) and 118\,kB on CoverType (159). Top-$k$ takes several static blocks and evolving NSL-KDD at looser budgets, and k-FED remains the most frugal method at the very lowest byte counts on some static and natural streams (Pen-Digits, Letter, Gas), in the regime of well-separated local clusters that its theory covers.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=\textwidth]{fig_v3.png}
-\caption{Cost ratio vs.\ uplink bytes on twelve settings (mean of 5 seeds; all methods 8-bit). Lower-left is better. Red: FedCAST-v3; purple: top-$k$ magnitude with the same budget controller; cyan: Periodic-$\Delta$; green: k-FED.}\label{fig:v3}
+\includegraphics[width=\textwidth]{fig_v4.png}
+\caption{Cost ratio vs.\ uplink bytes on twelve settings (mean of 5 seeds; all methods 8-bit). Lower-left is better. Red (thick): FedCAST-v4; red (thin): FedCAST-v3; purple: top-$k$ magnitude with the same budget controller; cyan: Periodic-$\Delta$; green: k-FED.}\label{fig:v3}
 \end{figure*}
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{fig_cd_v3.png}
-\caption{Mean ranks over 31 budget-matched blocks (Nemenyi, $\alpha=0.05$).}\label{fig:cd}
+\includegraphics[width=\columnwidth]{fig_cd_v4.png}
+\caption{Mean ranks of the five methods over 31 budget-matched blocks (Nemenyi, $\alpha=0.05$).}\label{fig:cd}
 \end{figure}
 
 \subsection{How the Design Evolved (Ablation)}
-Table~\ref{tab:evolution} traces the design against the same competitor. Ranking by an objective-linked upper bound (v1) helped only weakly on non-stationary data. The exact value of Proposition~\ref{prop:exact} (v2) made the advantage decisive. Under quantization, v2 plateaued at loose budgets: once all remaining changes had near-zero value it stopped sending, leaving budget unused (NSL-KDD static stayed at 1.043 at 1\,\%, 3\,\% and 10\,\% of raw traffic). The magnitude tie-break and use-it-or-lose-it sends of v3 fixed this and raised the win rate to 72\,\%. 8-bit encoding cut bytes by 2--3$\times$ at equal quality for every method (e.g.\ NSL-KDD evolving reaches 1.10 with 38\,kB instead of 116\,kB). Among the mechanisms shared by all versions, prioritized partial deltas are essential: sending all changed micro-clusters under the same budget raised the cost ratio by up to 32\,\% on SynDrift. Swap search lowered the cost in 17 of 18 non-IID settings (e.g.\ Shuttle 1.107 against 1.218).
+Table~\ref{tab:evolution} traces the design against the same competitor. Ranking by an objective-linked upper bound (v1) helped only weakly on non-stationary data. The exact value of Proposition~\ref{prop:exact} (v2) made the advantage decisive. Under quantization, v2 plateaued at loose budgets: once all remaining changes had near-zero value it stopped sending, leaving budget unused (NSL-KDD static stayed at 1.043 at 1\,\%, 3\,\% and 10\,\% of raw traffic). The magnitude tie-break and use-it-or-lose-it sends of v3 fixed this and raised the win rate to 72\,\%. The optimality check of Section~\ref{sec:optimal} then exposed v3's remaining flaw (stand-alone values and a tie-break that could add harmful records); sequential selection in v4 raised it to 82.5\,\%. 8-bit encoding cut bytes by 2--3$\times$ at equal quality for every method (e.g.\ NSL-KDD evolving reaches 1.10 with 38\,kB instead of 116\,kB). Among the mechanisms shared by all versions, prioritized partial deltas are essential: sending all changed micro-clusters under the same budget raised the cost ratio by up to 32\,\% on SynDrift. Swap search lowered the cost in 17 of 18 non-IID settings (e.g.\ Shuttle 1.107 against 1.218).
 
 \begin{table}[t]
 \centering
@@ -242,7 +291,8 @@ Ranking (encoding) & pairs & win & $p$\\
 v1: objective-linked upper bound (float32) & 130 & 62\,\% & $2.8\times10^{-3}$\\
 v2: exact value, Eq.~\eqref{eq:marginal} (float32) & 130 & 75\,\% & $7.4\times10^{-9}$\\
 v2: exact value (8-bit, both methods) & 200 & 64\,\% & $1.6\times10^{-7}$\\
-v3: + tie-break + use-it-or-lose-it (8-bit) & 200 & \textbf{72\,\%} & $\mathbf{3.9\times10^{-11}}$\\
+v3: + tie-break + use-it-or-lose-it (8-bit) & 200 & 72\,\% & $3.9\times10^{-11}$\\
+v4: sequential set value, no harmful records & 200 & \textbf{82.5\,\%} & $\mathbf{1.2\times10^{-18}}$\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -293,14 +343,14 @@ Intel Lab (natural) & \textbf{35.4 / 1.091} & 37.9 / 1.188 & 19.6 / 2.547\\
 We report negative results so that others need not repeat them. (i) A normalized 1:1 blend of an objective bound and magnitude looked excellent in a 3-seed pilot but was ranked \emph{worst} in the full 250-block test. (ii) A novelty override for emerging mass was redundant with the value criterion: detection delays were identical with and without it. (iii) Link-price awareness shifted only 4--7\,\% of traffic away from poor links, and only under loose budgets. (iv) Compressed multi-resolution full summaries (k-FED-style coarsening driven by our trigger) were worse than both k-FED and FedCAST. (v) Data-driven adaptive resolution slid along the existing trade-off curve instead of improving it. (vi) The model-free score $U$ of Theorem~\ref{thm:robust} gives a guarantee but ranks worse than the exact value ($p=5\times10^{-4}$).
 
 \section{Discussion and Limitations}\label{sec:discussion}
-\textit{When to use what.} For evolving streams under a byte budget, communicating by value is the right choice. For static streams, top-$k$ magnitude with error feedback is equally good. Both should replace periodic synchronization and one-shot federated clustering, which lose on every non-stationary setting in our evaluation. For well-separated, nearly static local clusters at extremely low byte counts, k-FED remains competitive.
+\textit{When to use what.} For evolving streams under a byte budget, communicating by value is the right choice. For static streams, top-$k$ magnitude with error feedback is equally good, and over all budget-matched blocks the two are not separated by a rank test. Both should replace periodic synchronization and one-shot federated clustering, which lose on every non-stationary setting in our evaluation. For well-separated, nearly static local clusters at extremely low byte counts, k-FED remains competitive.
 
 \textit{Kafka as part of the algorithm.} Building the protocol on Kafka's ordering, idempotence, replay and compaction removed whole classes of failure handling from the algorithm, at the cost of a broker that needs about 400\,MB.
 
-\textit{Limitations.} (i) Proposition~\ref{prop:exact} assumes fixed assignments, and the marginal value ignores cross terms with other nodes' unsent changes. (ii) The sandbox kernel lacked \texttt{netem}, so delay and loss were emulated in the application; kernel shaping covered bandwidth only, and deployment results are single runs. (iii) $k$ is assumed known; an unknown-$k$ aggregator~\cite{zhang2025afcl} could replace ours without changing the send policy. (iv) CFs are aggregates but not differentially private. Gaussian noise on the quantized deltas~\cite{epasto2023dpstream} would add a bytes--accuracy--privacy trade-off that the budget controller can also bound. (v) Streams are replayed at an accelerated rate; energy was not measured.
+\textit{Limitations.} (i) Proposition~\ref{prop:exact} assumes fixed assignments, and a node's value ignores cross terms with other nodes' unsent changes. We measured these: when drift is shared, node residuals add coherently (the coordinator's excess is 1.1--4.3$\times$ the sum of what nodes see locally), so each update is worth \emph{more} than the node estimates; suppressing ``redundant'' updates from correlated nodes would therefore hurt, and a common under-estimate does not change decisions because the dual threshold is scale-free. (ii) The sandbox kernel lacked \texttt{netem}, so delay and loss were emulated in the application; kernel shaping covered bandwidth only, and deployment results are single runs. (iii) $k$ is assumed known; an unknown-$k$ aggregator~\cite{zhang2025afcl} could replace ours without changing the send policy. (iv) CFs are aggregates but not differentially private. Gaussian noise on the quantized deltas~\cite{epasto2023dpstream} would add a bytes--accuracy--privacy trade-off that the budget controller can also bound. (v) Streams are replayed at an accelerated rate; energy was not measured.
 
 \section{Conclusion}
-The value of an update to a federated clustering has an exact closed form, and it is computable on the device. FedCAST uses it to decide what and when to send under a hard byte budget, on top of Apache Kafka with exactly-once state. On non-stationary streams, and most strongly on naturally drifting real data, communicating by value significantly outperforms communicating by magnitude, the federated-learning standard, as well as schedule-based federated clustering, while matching them on static streams. Future work includes an unknown-$k$ aggregator, differential privacy for quantized deltas, a regret analysis of value-greedy sending, and deployments on physical devices over real wireless links.
+The value of an update to a federated clustering has an exact closed form, and it is computable on the device. FedCAST uses it to decide what and when to send under a hard byte budget, on top of Apache Kafka with exactly-once state. On non-stationary streams, and most strongly on naturally drifting real data, communicating by value significantly outperforms communicating by magnitude, the federated-learning standard, as well as schedule-based federated clustering, while matching them on static streams. Future work includes an unknown-$k$ aggregator, differential privacy for quantized deltas, a regret analysis of value-greedy sending over time, and deployments on physical devices over real wireless links.
 
 \bibliographystyle{IEEEtran}
 \bibliography{references}

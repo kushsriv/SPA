@@ -5,6 +5,7 @@
   fedcast edges       --dataset syndrift --method fedcast --param 20 --speed 10
   fedcast demo        --dataset syndrift --method fedcast --param 20     (coordinator + edges)
   fedcast reset-topics
+  fedcast dashboard   [--port 8000]                                   (results showcase in the browser)
 """
 from __future__ import annotations
 
@@ -65,8 +66,23 @@ def main(argv=None):
     c.add_argument("--history", default="", help="append every global model to this JSON-lines file")
     r = sub.add_parser("reset-topics", help="delete and recreate the fsc.* topics")
     r.add_argument("--bootstrap", default="localhost:9092")
+    w = sub.add_parser("dashboard", help="serve the results showcase (frontend/) on localhost")
+    w.add_argument("--port", type=int, default=8000)
+    w.add_argument("--dir", default="", help="frontend folder (default: the repository's frontend/)")
     a = ap.parse_args(argv)
 
+    if a.cmd == "dashboard":
+        import functools
+        import http.server
+        from pathlib import Path
+        root = Path(a.dir) if a.dir else Path(__file__).resolve().parents[2] / "frontend"
+        if not (root / "data" / "results.json").exists():
+            print(f"{root}/data/results.json is missing: run python experiments/export_frontend.py first")
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(root))
+        with http.server.ThreadingHTTPServer(("127.0.0.1", a.port), handler) as srv:
+            print(f"FedCAST results at http://localhost:{a.port}/  (Ctrl+C to stop)")
+            srv.serve_forever()
+        return
     if a.cmd == "sim":
         res = run(_cfg(a), load(a.dataset, seed=a.seed, max_points=a.max_points))
         res.pop("series"), res.pop("lam_trace"), res.pop("config")

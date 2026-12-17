@@ -899,9 +899,10 @@ def e12():
     json.dump(out, open(TAB / "E12_lloyd.json", "w"), indent=1)
     print("\n".join(lines + per_ds))
 
-def e13(extra: str | None = None, main: str = "fedcast-v2", tag_out: str = "E13_combined", fig_name: str = "fig_combined"):
+def e13(extra: str | None = None, main: str = "fedcast-v2", tag_out: str = "E13_combined", fig_name: str = "fig_combined",
+        others=("topk-q", "pdelta-q", "kfed-q"), versus=("topk-q",), more=()):
     """Combined evaluation: FedCAST vs quantised baselines on static, evolving and natural streams."""
-    rows = load("E13") + (load(extra) if extra else [])
+    rows = load("E13") + (load(extra) if extra else []) + [r for m in more for r in load(m)]
     if not rows:
         return
     ref = raw_ssq(rows)
@@ -923,10 +924,11 @@ def e13(extra: str | None = None, main: str = "fedcast-v2", tag_out: str = "E13_
         pts[key + (r["tag"], r["config"]["param"])].append((r["config"]["seed"], r["bytes_up"], ratio(r, ref)))
     settings = sorted({k[:2] for k in pts}, key=lambda k: (["drifting", "static", "evolving", "natural"].index(k[0]),
                                                            DS_ORDER.index(k[1])))
-    TAGS = [main, "topk-q", "pdelta-q", "kfed-q"]
+    TAGS = [main, *others]
     TL = {"fedcast-v2": "FedCAST-v2 (exact value + 8-bit)", "fedcast-v3": "FedCAST-v3 (value-first + 8-bit + use-it-or-lose-it)",
+          "fedcast-v4": "FedCAST-v4 (sequential exact-value selection + 8-bit + use-it-or-lose-it)",
           "topk-q": "top-k magnitude + 8-bit", "pdelta-q": "Periodic-Δ + 8-bit", "kfed-q": "k-FED + 8-bit"}
-    TC = {"fedcast-v2": COLOR["fedcast"], "fedcast-v3": COLOR["fedcast"], "topk-q": "#9467bd",
+    TC = {"fedcast-v2": COLOR["fedcast"], "fedcast-v3": COLOR["fedcast"], "fedcast-v4": COLOR["fedcast"], "topk-q": "#9467bd",
           "pdelta-q": COLOR["pdelta"], "kfed-q": COLOR["kfed"]}
 
     def curve(st, ds, tag):
@@ -1017,36 +1019,41 @@ def e13(extra: str | None = None, main: str = "fedcast-v2", tag_out: str = "E13_
         B = np.array(blocks)
         ranks = np.apply_along_axis(stats.rankdata, 1, B).mean(0)
         chi, p = stats.friedmanchisquare(*B.T)
-        cd = 2.569 * math.sqrt(4 * 5 / (6 * len(blocks)))
+        kk = len(TAGS)
+        cd = {3: 2.343, 4: 2.569, 5: 2.728, 6: 2.850}[kk] * math.sqrt(kk * (kk + 1) / (6 * len(blocks)))
         out["friedman"] = dict(n_blocks=len(blocks), mean_ranks=dict(zip(TAGS, ranks.tolist())), chi2=float(chi),
                                p=float(p), nemenyi_cd=cd)
-        lines += ["", f"Friedman over {len(blocks)} blocks where all four are feasible: mean ranks "
+        lines += ["", f"Friedman over {len(blocks)} blocks where all {len(TAGS)} are feasible: mean ranks "
                   + ", ".join(f"{TL[t]} {r:.2f}" for t, r in zip(TAGS, ranks)) + f"; chi2 = {chi:.1f}, p = {p:.2g}, "
                   f"Nemenyi CD = {cd:.2f}"]
-        SHORT = {"fedcast-v2": "FedCAST-v2", "fedcast-v3": "FedCAST-v3", "topk-q": "Top-k + 8-bit",
+        SHORT = {"fedcast-v2": "FedCAST-v2", "fedcast-v3": "FedCAST-v3", "fedcast-v4": "FedCAST-v4", "topk-q": "Top-k + 8-bit",
                  "pdelta-q": "Periodic-Δ + 8-bit", "kfed-q": "k-FED + 8-bit"}
         cd_diagram_generic(dict(zip([SHORT[t] for t in TAGS], ranks)), cd, fig_name.replace("fig_", "fig_cd_"),
-                           {SHORT[t]: TC[t] for t in TAGS})
-    # ---- paired: FedCAST-v2 vs top-k (same budget, seed)
-    lines += ["", f"| Setting group | pairs | {main} better than top-k+8-bit | mean gain | one-sided Wilcoxon p |",
-              "|---|---|---|---|---|"]
-    for grp in ["static", "drifting", "evolving", "natural", "non-stationary", "all"]:
-        a, b = [], []
-        for (st, ds, tag, prm), v in pts.items():
-            if tag != main:
-                continue
-            if not (grp == "all" or st == grp or (grp == "non-stationary" and st != "static")):
-                continue
-            o = {x[0]: x[2] for x in pts.get((st, ds, "topk-q", prm), [])}
-            for sd, _, r in v:
-                if sd in o:
-                    a.append(r)
-                    b.append(o[sd])
-        if len(a) >= 6:
-            a, b = np.array(a), np.array(b)
-            w = stats.wilcoxon(a, b, alternative="less")
-            out[f"paired|{grp}"] = dict(n=len(a), better=float((a < b).mean()), gain=float(np.mean(b - a)), p=float(w.pvalue))
-            lines.append(f"| {grp} | {len(a)} | {(a < b).mean()*100:.0f}% | {np.mean(b - a):+.4f} | {w.pvalue:.2g} |")
+                           {SHORT[t]: (TC[t] if t == main else ("#8c564b" if t.startswith("fedcast") else TC[t]))
+                            for t in TAGS})
+    # ---- paired: main vs each comparator (same budget parameter and seed)
+    for vs in versus:
+        lines += ["", f"| Setting group | pairs | {main} better than {vs} | mean gain | one-sided Wilcoxon p |",
+                  "|---|---|---|---|---|"]
+        for grp in ["static", "drifting", "evolving", "natural", "non-stationary", "all"]:
+            a, b = [], []
+            for (st, ds, tag, prm), v in pts.items():
+                if tag != main:
+                    continue
+                if not (grp == "all" or st == grp or (grp == "non-stationary" and st != "static")):
+                    continue
+                o = {x[0]: x[2] for x in pts.get((st, ds, vs, prm), [])}
+                for sd, _, r in v:
+                    if sd in o:
+                        a.append(r)
+                        b.append(o[sd])
+            if len(a) >= 6:
+                a, b = np.array(a), np.array(b)
+                w = stats.wilcoxon(a, b, alternative="less") if np.any(a != b) else None
+                pv = float(w.pvalue) if w is not None else 1.0
+                key = f"paired|{grp}" if vs == "topk-q" else f"paired_{vs}|{grp}"
+                out[key] = dict(n=len(a), better=float((a < b).mean()), gain=float(np.mean(b - a)), p=pv)
+                lines.append(f"| {grp} | {len(a)} | {(a < b).mean()*100:.0f}% | {np.mean(b - a):+.4f} | {pv:.2g} |")
     (TAB / f"{tag_out}.md").write_text("\n".join(lines) + "\n")
     json.dump(out, open(TAB / f"{tag_out}.json", "w"), indent=1, default=float)
     print("\n".join(lines))
@@ -1054,6 +1061,127 @@ def e13(extra: str | None = None, main: str = "fedcast-v2", tag_out: str = "E13_
 
 def e14():
     e13(extra="E14", main="fedcast-v3", tag_out="E14_v3", fig_name="fig_v3")
+
+
+def e19():
+    """FedCAST-v4 against FedCAST-v3 and every quantised baseline on E14's settings."""
+    e13(extra="E19", main="fedcast-v4", tag_out="E19_v4", fig_name="fig_v4",
+        others=("fedcast-v3", "topk-q", "pdelta-q", "kfed-q"), versus=("topk-q", "fedcast-v3"), more=("E14",))
+
+
+SUITE_TAGS = ["fedcast-v4", "fedcast-v3", "topk-q", "pdelta-q", "kfed-q"]
+SUITE_LABEL = {"fedcast-v4": "FedCAST-v4", "fedcast-v3": "FedCAST-v3", "topk-q": "Top-k + 8-bit",
+               "pdelta-q": "Periodic-Δ + 8-bit", "kfed-q": "k-FED + 8-bit"}
+
+
+def suite_curves(rows):
+    """{setting: {tag: [(param, mean bytes, mean ratio, mean attack_f1, {seed: ratio}), ...]}}, raw bytes."""
+    ref = raw_ssq(rows)
+
+    def setting(r):
+        c = r["config"]
+        pt = "evolving" if c["partition"].startswith("evolve") else ("natural" if c["partition"] == "natural" else "")
+        name = DS_LABEL.get(r["dataset"], r["dataset"])
+        if r["dataset"].startswith("syndrift-d"):
+            name = f"SynDrift d={r['dataset'].split('-d')[1]}"
+        bits = [name] + ([pt] if pt else []) + ([f"{c['nodes']} nodes"] if c["nodes"] != 10 else [])
+        return " · ".join(bits)
+    acc = defaultdict(lambda: defaultdict(list))
+    rawb = defaultdict(list)
+    for r in rows:
+        st = setting(r)
+        if r["tag"] == "raw":
+            rawb[st].append(r["bytes_up"])
+            continue
+        acc[st][(r["tag"], r["config"]["param"])].append(
+            (r["config"]["seed"], r["bytes_up"], ratio(r, ref), r.get("attack_f1", float("nan"))))
+    out = {}
+    for st, d in acc.items():
+        out[st] = {}
+        for (tag, prm), v in d.items():
+            out[st].setdefault(tag, []).append(
+                (prm, float(np.mean([x[1] for x in v])), float(np.mean([x[2] for x in v])),
+                 float(np.nanmean([x[3] for x in v])) if any(not math.isnan(x[3]) for x in v) else float("nan"),
+                 {x[0]: x[2] for x in v}))
+        for tag in out[st]:
+            out[st][tag].sort(key=lambda x: x[1])
+    return out, {k: float(np.mean(v)) for k, v in rawb.items()}
+
+
+def suite(name: str, title: str):
+    rows = load(name)
+    if not rows:
+        return
+    curves, rawb = suite_curves(rows)
+    settings = list(curves)
+    with_f1 = any(not math.isnan(p[3]) for st in curves.values() for c in st.values() for p in c)
+    nrow = 2 if with_f1 else 1
+    fig, axes = plt.subplots(nrow, len(settings), figsize=(3.1 * len(settings), 2.5 * nrow), squeeze=False)
+    TC = {"fedcast-v4": COLOR["fedcast"], "fedcast-v3": "#8c564b", "topk-q": "#9467bd",
+          "pdelta-q": COLOR["pdelta"], "kfed-q": COLOR["kfed"]}
+    for j, st in enumerate(settings):
+        for tag in SUITE_TAGS[::-1]:
+            c = curves[st].get(tag, [])
+            if not c:
+                continue
+            kw = dict(marker="o", ms=2.5, lw=1.6 if tag == "fedcast-v4" else 0.9, color=TC[tag], label=SUITE_LABEL[tag])
+            axes[0, j].plot([x[1] / 1e3 for x in c], np.minimum([x[2] for x in c], 2.0), **kw)
+            if with_f1:
+                axes[1, j].plot([x[1] / 1e3 for x in c], [x[3] for x in c], **kw)
+        for i in range(nrow):
+            axes[i, j].set_xscale("log")
+            axes[i, j].set_xlabel("uplink kB (log)", fontsize=6.5)
+            axes[i, j].grid(alpha=0.25, lw=0.5)
+        axes[0, j].set_title(st, fontsize=7.5)
+    axes[0, 0].set_ylabel("cost / Centralised-Raw")
+    if with_f1:
+        axes[1, 0].set_ylabel("attack-detection F1")
+    h, lab = axes[0, 0].get_legend_handles_labels()
+    fig.legend(h, lab, loc="lower center", ncol=5, frameon=False, bbox_to_anchor=(0.5, -0.04))
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
+    savefig(fig, f"fig_{name.lower()}")
+    lines = [f"# {name}: {title}", "", "Mean cost ratio to Centralised-Raw (lower is better) per budget; uplink kB in brackets.", ""]
+    out = {"settings": {}, "paired": {}}
+    for st in settings:
+        lines += [f"**{st}**", "", "| Method | " + " | ".join(f"point {i+1}" for i in range(5)) + " |", "|---|" + "---|" * 5]
+        for tag in SUITE_TAGS:
+            c = curves[st].get(tag, [])
+            cells = [f"{x[2]:.3f} ({x[1]/1e3:.0f})" + (f", F1 {x[3]:.3f}" if not math.isnan(x[3]) else "") for x in c]
+            lines.append(f"| {SUITE_LABEL[tag]} | " + " | ".join(cells + [""] * (5 - len(cells))) + " |")
+        lines.append("")
+        out["settings"][st] = {tag: [x[:4] for x in curves[st].get(tag, [])] for tag in SUITE_TAGS}
+        out["settings"][st]["raw_bytes"] = rawb.get(st)
+    for vs in ("topk-q", "fedcast-v3"):
+        a, b = [], []
+        for st in settings:
+            mine = {x[0]: x[4] for x in curves[st].get("fedcast-v4", [])}
+            other = {x[0]: x[4] for x in curves[st].get(vs, [])}
+            for prm, seeds in mine.items():
+                for sd, rv in seeds.items():
+                    if prm in other and sd in other[prm]:
+                        a.append(rv)
+                        b.append(other[prm][sd])
+        if len(a) >= 6:
+            a, b = np.array(a), np.array(b)
+            pv = float(stats.wilcoxon(a, b, alternative="less").pvalue) if np.any(a != b) else 1.0
+            out["paired"][vs] = dict(n=len(a), better=float((a < b).mean()), gain=float(np.mean(b - a)), p=pv)
+            lines.append(f"FedCAST-v4 vs {SUITE_LABEL[vs]} (same budget and seed): better in {(a < b).mean():.0%} of "
+                         f"{len(a)} pairs, mean gain {np.mean(b - a):+.4f}, one-sided Wilcoxon p = {pv:.2g}")
+    (TAB / f"{name}.md").write_text("\n".join(lines) + "\n")
+    json.dump(out, open(TAB / f"{name}.json", "w"), indent=1, default=float)
+    print("\n".join(lines))
+
+
+def e16():
+    suite("E16", "high-dimensional streams (d = 64, 256)")
+
+
+def e17():
+    suite("E17", "100 edge nodes")
+
+
+def e18():
+    suite("E18", "NSL-KDD attack detection (static and evolving)")
 
 
 def cd_diagram_generic(ranks: dict, cd: float, name: str, colors: dict):
@@ -1080,7 +1208,7 @@ def cd_diagram_generic(ranks: dict, cd: float, name: str, colors: dict):
 
 
 if __name__ == "__main__":
-    which = sys.argv[1:] or ["e1", "e1_savings", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "e10", "e11", "e12", "e13", "e14", "kafka"]
+    which = sys.argv[1:] or ["e1", "e1_savings", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "e10", "e11", "e12", "e13", "e14", "e19", "e16", "e17", "e18", "kafka"]
     for w in which:
         globals()[w]()
         print("done", w, flush=True)

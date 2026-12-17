@@ -153,6 +153,11 @@ def experiments(seeds: int):
     V4 = {"rank": "v4", "quant": True, "overflow": True}
     E["E19"] = [(ds, v(base, method="fedcast", param=B, seed=s, **V4), "fedcast-v4")
                 for ds, base in settings for B in (2, 5, 10, 20, 50) for s in S]
+    # E20 - drift timeline for the showcase: quality over time on SynDrift at one budget (series kept)
+    E["E20"] = ([("syndrift", v(BASE, method="raw", seed=s), "raw") for s in S]
+                + [("syndrift", v(BASE, method="fedcast", param=10, seed=s, **V4), "fedcast-v4") for s in S]
+                + [("syndrift", v(BASE, method="fedcast", param=10, seed=s, rank="norm", **Q), "topk-q") for s in S]
+                + [("syndrift", v(BASE, method=m, param=60, seed=s, **Q), f"{m}-q") for m in ("pdelta", "kfed") for s in S])
     # E16-E18 - the v4 robustness suite: FedCAST-v3 vs every compressible baseline (all 8-bit)
     def suite(ds, base, budgets, periods=(30, 60, 120, 240)):
         runs = [(ds, v(base, method="raw", seed=s), "raw") for s in S]
@@ -212,7 +217,7 @@ def main():
         done = set()
         if out.exists():
             done = {json.loads(line)["key"] for line in out.open()}
-        jobs = [(ds, cfg, tag, name in ("E3", "E8") or (name == "E9" and ds == "syndrift"))
+        jobs = [(ds, cfg, tag, name in ("E3", "E8", "E20") or (name == "E9" and ds == "syndrift"))
                 for ds, cfg, tag in E[name] if _key(ds, cfg, tag) not in done]
         # slow runs first for better load balancing
         jobs.sort(key=lambda j: (j[1].method != "raw", j[0] != "nslkdd"))

@@ -23,7 +23,7 @@ import time
 from dataclasses import dataclass, field
 
 import numpy as np
-from confluent_kafka import Consumer, KafkaException, Producer, TopicPartition
+from confluent_kafka import Consumer, KafkaError, KafkaException, Producer, TopicPartition
 
 from . import codec
 from .coordinator import CentralCoordinator, Coordinator
@@ -272,7 +272,7 @@ class KafkaCoordinator:
             md = c.list_topics(T_SNAP, timeout=10)
             tps = []
             for p in md.topics[T_SNAP].partitions:
-                lo, hi = c.get_watermark_offsets(TopicPartition(T_SNAP, p), timeout=10)
+                lo, hi = _watermarks(c, TopicPartition(T_SNAP, p), timeout=10, cached=False)
                 if hi > lo:
                     tps.append((p, hi))
             if tps:
@@ -335,7 +335,7 @@ class KafkaCoordinator:
     def lag(self) -> int:
         total = 0
         for p in self.parts:
-            _, hi = self.cons.get_watermark_offsets(TopicPartition(self.topic, p), timeout=5, cached=False)
+            _, hi = _watermarks(self.cons, TopicPartition(self.topic, p), timeout=5)
             total += max(0, hi - self.offsets.get(p, 0))
         return total
 
@@ -404,6 +404,35 @@ class KafkaCoordinator:
         return res
 
 
+def _watermarks(cons, tp, timeout: float = 10, cached: bool = False, attempts: int = 30):
+    """get_watermark_offsets with retries: right after topics are (re)created, partition
+    leaders may not be elected yet and the broker answers NOT_LEADER / LEADER_NOT_AVAILABLE."""
+    for i in range(attempts):
+        try:
+            return cons.get_watermark_offsets(tp, timeout=timeout, cached=cached)
+        except KafkaException as e:
+            transient = e.args[0].retriable() or e.args[0].code() in (
+                KafkaError.NOT_LEADER_FOR_PARTITION, KafkaError.LEADER_NOT_AVAILABLE,
+                KafkaError.UNKNOWN_TOPIC_OR_PART, KafkaError._TIMED_OUT)
+            if i == attempts - 1 or not transient:
+                raise
+            time.sleep(1)
+
+
+def _wait_for_leaders(admin, names, timeout: float = 60.0) -> None:
+    """Block until every partition of the given topics has an elected leader."""
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        md = admin.list_topics(timeout=10)
+        ready = all(n in md.topics and md.topics[n].error is None and md.topics[n].partitions
+                    and all(pm.leader >= 0 and pm.error is None for pm in md.topics[n].partitions.values())
+                    for n in names)
+        if ready:
+            return
+        time.sleep(0.5)
+    raise RuntimeError(f"topics {names} have no partition leaders after {timeout:.0f} s")
+
+
 def run_coordinator(rc: CoordRunConfig) -> dict:
     return KafkaCoordinator(rc).serve()
 
@@ -434,5 +463,6 @@ def reset_topics(bootstrap: str) -> None:
                 if "already exists" not in str(e) and "TOPIC_ALREADY_EXISTS" not in str(e):
                     ok = False
         if ok:
+            _wait_for_leaders(a, names)
             return
         time.sleep(1)
